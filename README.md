@@ -1,3 +1,5 @@
+> **This is a modified version for playing GTA V story mode co-op. Setup and commands: [COOP.md](COOP.md).** The original README follows.
+
 
 
 # 🌐 RAGECOOP
