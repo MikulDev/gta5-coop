@@ -3,7 +3,12 @@
 set -eu
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 BACKUP="$ROOT/.coop-backup"
-SERVER="${SERVER_DIR:-$HOME/RageCoopServer}"
+SERVER="${SERVER_DIR:-}"
+# A server folder next to this repository, otherwise one in the home folder
+if [ -z "$SERVER" ]; then
+    SERVER="$(dirname "$ROOT")/RageCoopServer"
+    [ -d "$SERVER" ] || SERVER="$HOME/RageCoopServer"
+fi
 
 die() { echo "Error: $*" >&2; exit 1; }
 

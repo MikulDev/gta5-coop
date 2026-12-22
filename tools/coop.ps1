@@ -6,7 +6,9 @@ $Root = Split-Path -Parent $PSScriptRoot
 $Backup = Join-Path $Root '.coop-backup'
 $Added = Join-Path $Backup 'added'
 $Server = $env:SERVER_DIR
-if (-not $Server) { $Server = Join-Path $HOME 'RageCoopServer' }
+# A server folder next to this repository, otherwise one in the home folder
+if (-not $Server) { $Server = Join-Path (Split-Path -Parent $Root) 'RageCoopServer' }
+if (-not $env:SERVER_DIR -and -not (Test-Path -LiteralPath $Server)) { $Server = Join-Path $HOME 'RageCoopServer' }
 
 function Find-Game {
     if ($env:GTA_DIR) { $found = $env:GTA_DIR }

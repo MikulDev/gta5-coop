@@ -14,7 +14,8 @@ doors and vehicle damage. All players need the same version.
 | Run the server (host only, needs .NET 6) | `./coop.sh server` | `coop.cmd server` |
 
 The scripts find the game through Steam. If that fails, set `GTA_DIR` to the folder with `GTA5.exe`.
-An existing server in `RageCoopServer` in your home folder is updated too (`SERVER_DIR` changes the location).
+An existing server is updated too: in a `RageCoopServer` folder next to this repository or in your home folder
+(`SERVER_DIR` changes the location).
 
 ## First-time setup
 
