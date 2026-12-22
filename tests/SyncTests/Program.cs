@@ -60,6 +60,11 @@ namespace SyncTests
             Check(StoryRules.FindObjective(ms, new Vector3(0, 0, 0), 4) == 2 && StoryRules.FindObjective(ms, new Vector3(50, 0, 0), 4) == -1, "nearest place to go, not people or cars");
             Check(StoryRules.CanDisableTrigger(0) && StoryRules.CanDisableTrigger(1) && !StoryRules.CanDisableTrigger(2) && !StoryRules.CanDisableTrigger(-1), "only live mission triggers are turned off");
             Check(StoryRules.SameMarkers(ms, ms.ToArray()) && !StoryRules.SameMarkers(ms, ms.Take(2).ToArray()), "unchanged markers aren't sent again");
+            Vector3? tried = null; var spot = new Vector3(10, 0, 0); var far = new Vector3(60, 0, 0);
+            Check(!StoryRules.Arrives(new Vector3(7, 0, 0), far, spot, ref tried) && StoryRules.Arrives(new Vector3(9, 0, 0), far, spot, ref tried) && !StoryRules.Arrives(spot, far, spot, ref tried), "arriving at an objective counts once");
+            Check(StoryRules.Arrives(new Vector3(14, 0, 0), far, new Vector3(14, 0, 0), ref tried), "the next objective counts right away");
+            StoryRules.Arrives(new Vector3(40, 0, 0), far, spot, ref tried);
+            Check(!StoryRules.Arrives(spot, new Vector3(12, 0, 0), spot, ref tried) && StoryRules.Arrives(spot, far, spot, ref tried), "coming back counts again, but not if the leader is there");
             const int none = SyncRules.NoSeat;
             Check(SyncRules.ChooseSeat(true, true, 0, 0) == 0 && SyncRules.ChooseSeat(true, true, 2, 0) == 2, "friend driving: nearest free seat");
             Check(SyncRules.ChooseSeat(true, true, none, 0) == 0 && SyncRules.ChooseSeat(true, true, none, none) == none, "friend's motorcycle: free seat, or none when full");

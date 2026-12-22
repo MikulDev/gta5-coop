@@ -14,7 +14,7 @@ namespace RageCoop.Client
 {
     /// <summary>
     /// Keeps everybody in one story. The host leads: only their game starts story missions. The others
-    /// play the same character, see the leader's objectives and can complete simple ones for them.
+    /// play the same character, see the leader's objectives and can complete simple ones by going there.
     /// </summary>
     internal static class StorySync
     {
@@ -30,6 +30,7 @@ namespace RageCoop.Client
         private static Packets.StoryState _sent;
         private static int _lastSend, _lastCheck, _lastSwitchRequest, _joinOfferUntil, _lastAct;
         private static bool _toldOwnMission, _toldUnsupported;
+        private static Vector3? _tried;
         private static readonly List<Blip> _blips = new List<Blip>();
 
         public static bool Leading => _leader?.ID == Main.LocalPlayerID;
@@ -52,6 +53,7 @@ namespace RageCoop.Client
             CharacterMatcher.Restore();
             _state = null;
             _joinOfferUntil = 0;
+            _tried = null;
             _toldOwnMission = false;
             ShowMarkers(new List<StoryMarker>());
         }
@@ -189,8 +191,12 @@ namespace RageCoop.Client
             if (now - _lastAct < 2000 || !CanAct || Main.P.IsInVehicle()) { return; }
             var i = StoryRules.FindObjective(_state.Markers, Main.PlayerPosition, StoryRules.ActRange);
             if (i < 0) { return; }
-            Screen.ShowHelpTextThisFrame($"Press ~INPUT_CONTEXT~ to do this for {_leader.Username}.", false);
-            if (!Game.IsControlJustPressed(Control.Context)) { return; }
+            if (!StoryRules.Arrives(Main.PlayerPosition, LeaderPosition, _state.Markers[i].Position, ref _tried))
+            {
+                Screen.ShowHelpTextThisFrame($"Press ~INPUT_CONTEXT~ to do this for {_leader.Username}.", false);
+                if (!Game.IsControlJustPressed(Control.Context)) { return; }
+                _tried = _state.Markers[i].Position;
+            }
             _lastAct = now;
             Send(StoryActionType.CompleteObjective, _leader.ID, _state.Markers[i].Position);
         }

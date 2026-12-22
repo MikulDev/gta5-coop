@@ -52,7 +52,8 @@ namespace RageCoop.Client
             switch (_phase)
             {
                 case Phase.Waiting:
-                    if (!IsObjective(_spot)) { _phase = Phase.Idle; }
+                    // Somebody else did it, or the helper walked on
+                    if (!IsObjective(_spot) || !HelperIsThere) { _phase = Phase.Idle; }
                     else if (LeaderIsFree) { Go(); }
                     else if (waited > WaitMs) { Finish(false); }
                     break;
@@ -82,6 +83,8 @@ namespace RageCoop.Client
                     break;
             }
         }
+
+        private static bool HelperIsThere => EntityPool.GetPedByID(_helper)?.Position.DistanceTo(_spot) < StoryRules.ActRange + 2;
 
         private static bool LeaderIsFree
         {

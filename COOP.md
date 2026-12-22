@@ -40,8 +40,9 @@ The first player to connect leads: it's their story, and progress goes into thei
 
 - **Missions** only start in the leader's game. While connected, the others' own story missions are turned off.
 - **Characters:** everybody becomes the leader's character. After the leader switches, press E / D-pad right to join them.
-- **Objectives** of the leader's mission show up on everybody's map. At a "go here" objective, a helper can press
-  E / D-pad right to complete it. The leader's character is moved there for a moment, unless they're driving or fighting.
+- **Objectives** of the leader's mission show up on everybody's map. When a helper walks into a "go here" objective, it is
+  completed for the leader: their character is moved there for a moment, unless they're driving or fighting. If that didn't
+  work, helpers can press E / D-pad right at the objective to try again.
   Leaders can turn this off in the F9 menu.
 - The others' saves are copied to `scripts/RageCoop/Data/SaveBackups` in the game folder, once per day.
 
