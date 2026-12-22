@@ -35,6 +35,11 @@ namespace RageCoop.Core
             public int ModelHash { get; set; }
 
             public float EngineHealth { get; set; }
+            public float BodyHealth { get; set; } = 1000;
+            public float PetrolTankHealth { get; set; } = 1000;
+
+            /// <summary>Dent depth at fixed points around the body, see <see cref="SyncRules.DentPoints"/>.</summary>
+            public byte[] Dents { get; set; }
 
             public byte[] Colors { get; set; }
 
@@ -79,6 +84,11 @@ namespace RageCoop.Core
                 {
                     m.Write(ModelHash);
                     m.Write(EngineHealth);
+                    m.Write(BodyHealth);
+                    m.Write(PetrolTankHealth);
+                    var dented = Dents != null && System.Array.Exists(Dents, x => x != 0);
+                    m.Write(dented);
+                    if (dented) { m.Write(Dents); }
 
                     // Check
                     if (Flags.HasVehFlag(VehicleDataFlags.IsAircraft))
@@ -165,6 +175,9 @@ namespace RageCoop.Core
 
                     // Read vehicle engine health
                     EngineHealth = m.ReadFloat();
+                    BodyHealth = m.ReadFloat();
+                    PetrolTankHealth = m.ReadFloat();
+                    Dents = m.ReadBoolean() ? m.ReadBytes(SyncRules.DentPoints.Length) : new byte[SyncRules.DentPoints.Length];
 
 
                     // Check
@@ -207,6 +220,11 @@ namespace RageCoop.Core
                             LeftHeadLightBroken = m.ReadByte(),
                             RightHeadLightBroken = m.ReadByte()
                         };
+                    }
+                    else
+                    {
+                        // Packets are reused, so this would still hold the previous vehicle's damage
+                        DamageModel = default(VehicleDamageModel);
                     }
 
 

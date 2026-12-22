@@ -56,16 +56,22 @@ namespace SyncTests
             Check(SyncRules.ShouldDefer(G(100), new[] { h }, false) && !SyncRules.ShouldDefer(h, new[] { G(100) }, false), "guest next to host defers, host doesn't");
             Check(!SyncRules.ShouldDefer(G(180), new[] { h }, false) && SyncRules.ShouldDefer(G(180), new[] { h }, true), "no flip-flopping between 150 and 220 m");
             Check(SyncRules.HeadingDelta(350, 10) == 20 && SyncRules.HeadingDelta(10, 350) == -20 && SyncRules.HeadingDelta(-179, 179) == -2, "heading wraps around");
+            float half = (float)Math.Sqrt(0.5);
+            Check(Math.Abs(SyncRules.RotationDelta(new Quaternion(0, 0, 0, 1), new Quaternion(half, 0, 0, half)) - 90) < 0.1 && SyncRules.RotationDelta(new Quaternion(0, 0, 0, 1), new Quaternion(0, 0, 0, -1)) < 0.1, "rotation difference");
+            byte[] D(byte x) => Enumerable.Repeat(x, SyncRules.DentPoints.Length).ToArray();
+            var ok = new VehicleDamageModel(); var broken = new VehicleDamageModel { BrokenDoors = 1 };
+            Check(SyncRules.WasRepaired(broken, D(0), ok, D(0)) && SyncRules.WasRepaired(ok, D(50), ok, D(0)), "repairs are noticed");
+            Check(!SyncRules.WasRepaired(ok, D(0), broken, D(50)) && !SyncRules.WasRepaired(broken, D(50), broken, D(48)), "new damage or noise isn't a repair");
             Check(SyncRules.DensityFor(0, 20) == 1 && SyncRules.DensityFor(20, 20) == 0 && SyncRules.DensityFor(500, -1) == 1 && SyncRules.DensityFor(0, 0) == 0, "density limits");
         }
 
-        private static T RoundTrip<T>(T p, NetPeer peer) where T : Packet, new()
+        private static T RoundTrip<T>(T p, NetPeer peer, T into = null) where T : Packet, new()
         {
             var o = peer.CreateMessage(); p.Pack(o);
             var i = (NetIncomingMessage)Activator.CreateInstance(typeof(NetIncomingMessage), true);
             i.Data = o.Data.Take(o.LengthBytes).ToArray(); i.LengthBits = o.LengthBits;
             i.ReadByte();
-            var r = new T(); r.Deserialize(i);
+            var r = into ?? new T(); r.Deserialize(i);
             if (i.Position != o.LengthBits) { throw new Exception($"{typeof(T).Name}: read {i.Position} of {o.LengthBits} bits"); }
             return r;
         }
@@ -88,8 +94,14 @@ namespace SyncTests
             Check(p.Flags == (PedDataFlags.IsFullSync | PedDataFlags.IsScripted) && p.Position.Z == 3 && p.ModelHash == 77, "ped, incl. new flag");
             var v = RoundTrip(Veh(1, 2, new Vector3(1, 2, 3)), peer);
             Check(v.Flags.HasVehFlag(VehicleDataFlags.IsScripted) && v.Flags.HasVehFlag(VehicleDataFlags.Repaired) && v.LicensePlate == "TEST" && v.Mods[1] == 2, "vehicle, incl. new flag");
-            var d = RoundTrip(new Packets.DoorSync { SenderID = 5, ModelHash = -6, Position = new Vector3(7, 8, 9), Heading = 123.5f }, peer);
-            Check(d.SenderID == 5 && d.ModelHash == -6 && d.Position.Y == 8 && d.Heading == 123.5f, "door");
+            var d = RoundTrip(new Packets.DoorSync { SenderID = 5, ModelHash = -6, Rest = new Vector3(1, 2, 3), Position = new Vector3(7, 8, 9), Rotation = new Quaternion(0.1f, 0.2f, 0.3f, 0.4f) }, peer);
+            Check(d.SenderID == 5 && d.ModelHash == -6 && d.Position.Y == 8 && d.Rest.Z == 3 && d.Rotation.W == 0.4f, "door");
+            // The game reuses packet objects, so a clean car must overwrite a wrecked one's state
+            var wreck = Veh(1, 2, default); wreck.DamageModel = new VehicleDamageModel { BrokenDoors = 3 }; wreck.BodyHealth = 5; wreck.Dents = Enumerable.Repeat((byte)9, SyncRules.DentPoints.Length).ToArray();
+            var reused = RoundTrip(wreck, peer);
+            Check(reused.DamageModel.BrokenDoors == 3 && reused.BodyHealth == 5 && reused.Dents.All(x => x == 9), "vehicle damage");
+            RoundTrip(Veh(3, 2, default), peer, reused);
+            Check(reused.DamageModel.BrokenDoors == 0 && reused.BodyHealth == 1000 && reused.Dents.All(x => x == 0), "clean car doesn't inherit the previous car's damage");
             var e = RoundTrip(new Packets.EntityRemoved { ID = 5, OwnerID = 6 }, peer);
             Check(e.ID == 5 && e.OwnerID == 6, "entity removed");
         }
@@ -125,13 +137,13 @@ namespace SyncTests
             {
                 a.Send(new Packets.EntityRemoved { ID = 5000 + i, OwnerID = 1001 }, ConnectionChannel.SyncEvents, true);
                 a.Send(new Packets.PedKilled { VictimID = 6000 + i }, ConnectionChannel.SyncEvents, true);
-                a.Send(new Packets.DoorSync { SenderID = 1001, ModelHash = 1, Heading = i }, ConnectionChannel.SyncEvents, true);
+                a.Send(new Packets.DoorSync { SenderID = 1001, ModelHash = i }, ConnectionChannel.SyncEvents, true);
                 Thread.Sleep(5);
             }
             Wait(() => b.Removed.Count == 100 && b.Killed.Count == 100 && b.Doors.Count == 100);
             Check(b.Removed.SequenceEqual(Enumerable.Range(5000, 100)), $"100/100 removals ({b.Removed.Count})");
             Check(b.Killed.SequenceEqual(Enumerable.Range(6000, 100)), $"100/100 kills ({b.Killed.Count})");
-            Check(b.Doors.SequenceEqual(Enumerable.Range(0, 100).Select(x => (float)x)), $"100/100 door angles in order ({b.Doors.Count})");
+            Check(b.Doors.SequenceEqual(Enumerable.Range(0, 100).Select(x => (float)x)), $"100/100 door states in order ({b.Doors.Count})");
             Check(a.Doors.Count == 0 && a.Removed.Count == 0, "events aren't echoed to the sender");
 
             // Both grab the same vehicles at the same moment
@@ -171,7 +183,7 @@ namespace SyncTests
         public readonly List<float> Doors = new();
         public volatile int OwnerEvents;
 
-        public FakeClient(string name, int id, int port, string version = "1.5.13.0")
+        public FakeClient(string name, int id, int port, string version = "1.5.14.0")
         {
             _name = name; _id = id; _version = version; _server = new IPEndPoint(IPAddress.Loopback, port);
             var c = new NetPeerConfiguration("623c92c287cc392406e7aaaac1c0f3b0") { AcceptIncomingConnections = true };
@@ -208,7 +220,7 @@ namespace SyncTests
                         case PacketType.VehicleSync: Seen[m.GetPacket<Packets.VehicleSync>().ID] = 1; break;
                         case PacketType.EntityRemoved: Removed.Add(m.GetPacket<Packets.EntityRemoved>().ID); break;
                         case PacketType.PedKilled: Killed.Add(m.GetPacket<Packets.PedKilled>().VictimID); break;
-                        case PacketType.DoorSync: Doors.Add(m.GetPacket<Packets.DoorSync>().Heading); break;
+                        case PacketType.DoorSync: Doors.Add(m.GetPacket<Packets.DoorSync>().ModelHash); break;
                         case PacketType.OwnerChanged: var c = m.GetPacket<Packets.OwnerChanged>(); Owner[c.ID] = c.NewOwnerID; OwnerEvents++; break;
                     }
                 }

@@ -185,7 +185,7 @@ namespace RageCoop.Client
             if (!e.Adopted) { e.Held = true; }
             e.Adopted = false;
             e.SendFullNextFrame = true;
-            if (e is SyncedVehicle v) { v.LastEngineHealth = v.MainVehicle.EngineHealth; }
+            if (e is SyncedVehicle v) { v.SetProtected(false); v.LastEngineHealth = v.MainVehicle.EngineHealth; }
             else if (e is SyncedPed p) { p.ReleasePuppet(); }
         }
 
@@ -347,6 +347,7 @@ namespace RageCoop.Client
                 old.Delete();
             }
             remote.MainVehicle = veh;
+            remote.ForgetProtection();
             remote.Adopted = true;
             remote.SetUpFixedData();
             EntityPool.Add(remote);

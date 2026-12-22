@@ -94,6 +94,39 @@ namespace RageCoop.Core
             return d;
         }
 
+        /// <summary>Angle between two rotations in degrees (0-180).</summary>
+        public static float RotationDelta(Quaternion a, Quaternion b)
+        {
+            var dot = Math.Abs((double)a.X * b.X + (double)a.Y * b.Y + (double)a.Z * b.Z + (double)a.W * b.W);
+            return (float)(2 * Math.Acos(Math.Min(1.0, dot)) * 180 / Math.PI);
+        }
+
+        /// <summary>Where dents are measured, as a share of the vehicle's half size.</summary>
+        public static readonly Vector3[] DentPoints =
+        {
+            new Vector3(-1, 1, 0), new Vector3(0, 1, 0), new Vector3(1, 1, 0),
+            new Vector3(-1, 0.5f, 0), new Vector3(1, 0.5f, 0),
+            new Vector3(-1, 0, 0), new Vector3(1, 0, 0),
+            new Vector3(-1, -0.5f, 0), new Vector3(1, -0.5f, 0),
+            new Vector3(-1, -1, 0), new Vector3(0, -1, 0), new Vector3(1, -1, 0),
+            new Vector3(0, 0.6f, 1), new Vector3(0, 0, 1), new Vector3(0, -0.6f, 1)
+        };
+        public const float DentUnit = 0.004f;
+        public static byte EncodeDent(float metres) => (byte)Math.Max(0, Math.Min(255, Math.Round(metres / DentUnit)));
+
+        /// <summary>
+        /// Whether the owner's vehicle lost damage we already show. Damage can only be taken back by
+        /// repairing. Compares with what was last shown, so a missed update doesn't matter.
+        /// </summary>
+        public static bool WasRepaired(VehicleDamageModel shown, byte[] shownDents, VehicleDamageModel now, byte[] nowDents)
+        {
+            if ((shown.BrokenDoors & ~now.BrokenDoors) != 0 || (shown.BrokenWindows & ~now.BrokenWindows) != 0) { return true; }
+            int before = 0, after = 0;
+            foreach (var d in shownDents) { before += d; }
+            foreach (var d in nowDents) { after += d; }
+            return before > 25 && after < before / 2;
+        }
+
         /// <summary>
         /// Spawn density (0-1) for a population count. Fades out near the limit instead of
         /// spawning entities and deleting them again.

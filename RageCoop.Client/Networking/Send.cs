@@ -156,6 +156,9 @@ namespace RageCoop.Client
                 packet.Mods = veh.Mods.GetVehicleMods();
                 packet.ModelHash = veh.Model.Hash;
                 packet.EngineHealth = veh.EngineHealth;
+                packet.BodyHealth = veh.BodyHealth;
+                packet.PetrolTankHealth = veh.PetrolTankHealth;
+                packet.Dents = v.MeasureDents();
                 packet.LockStatus = veh.LockStatus;
                 packet.LicensePlate = Function.Call<string>(Hash.GET_VEHICLE_NUMBER_PLATE_TEXT, veh);
                 packet.Livery = Function.Call<int>(Hash.GET_VEHICLE_LIVERY, veh);

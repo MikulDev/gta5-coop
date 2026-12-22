@@ -55,6 +55,7 @@ namespace RageCoop.Client
             }
             foreach (var v in VehiclesByID.Values.Where(x => x.Adopted || (x.MainVehicle != null && x.MainVehicle == Game.Player.Character.CurrentVehicle)).ToArray())
             {
+                v.SetProtected(false);
                 VehiclesByID.Remove(v.ID);
             }
             WorldSync.Reset();

@@ -192,7 +192,7 @@ namespace RageCoop.Client
                     if (!door.IsBroken) { door.Close(); }
                 }
 
-                if ((model.BrokenWindows & (byte)(1 << i)) != 0)
+                if ((model.BrokenWindows & (byte)(1 << i)) != 0 && veh.Windows[(VehicleWindowIndex)i].IsIntact)
                 {
                     veh.Windows[(VehicleWindowIndex)i].Smash();
                 }

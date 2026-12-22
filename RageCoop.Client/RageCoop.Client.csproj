@@ -71,6 +71,7 @@
     <Compile Include="Sync\EntityPool.cs" />
     <Compile Include="Sync\SyncEvents.cs" />
     <Compile Include="Sync\WorldSync.cs" />
+    <Compile Include="Sync\Entities\Vehicle\SyncedVehicle.Damage.cs" />
     <Compile Include="Sync\DoorSync.cs" />
     <Compile Include="Sync\Voice.cs" />
     <Compile Include="Util\AddOnDataProvider.cs" />

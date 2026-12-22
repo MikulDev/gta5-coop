@@ -130,7 +130,8 @@ namespace RageCoop.Client
             }
             Vector3 position = Game.Player.Character.Position;
             float num = start.DistanceToSquared(position);
-            if (num > 2500f)
+            // Shots decide damage in the target owner's game, so they matter even when the owner is far off (200 m)
+            if (num > 40000f)
             {
                 return;
             }

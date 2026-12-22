@@ -114,7 +114,9 @@ namespace RageCoop.Client
                     return;
                 }
 
+                SetProtected(false);
                 MainVehicle.Explode();
+                return;
             }
             else
             {
@@ -129,6 +131,7 @@ namespace RageCoop.Client
                     }, 1000);
                 }
             }
+            SetProtected(true);
             if (MainVehicle.IsOnFire)
             {
                 if (!Flags.HasVehFlag(VehicleDataFlags.IsOnFire))
@@ -230,17 +233,12 @@ namespace RageCoop.Client
 
             if (LastFullSynced >= LastUpdated)
             {
-                if (Flags.HasVehFlag(VehicleDataFlags.Repaired))
-                {
-                    MainVehicle.Repair();
-                }
                 if (Colors != null && Colors != _lastVehicleColors)
                 {
                     Function.Call(Hash.SET_VEHICLE_COLOURS, MainVehicle, Colors[0], Colors[1]);
 
                     _lastVehicleColors = Colors;
                 }
-                MainVehicle.EngineHealth = EngineHealth;
                 if (Mods != null && !Mods.Compare(_lastVehicleMods))
                 {
                     Function.Call(Hash.SET_VEHICLE_MOD_KIT, MainVehicle, 0);
@@ -263,7 +261,7 @@ namespace RageCoop.Client
                     Function.Call(Hash.SET_VEHICLE_LIVERY, MainVehicle, Livery);
                     _lastLivery = Livery;
                 }
-                MainVehicle.SetDamageModel(DamageModel);
+                ApplyDamage();
             }
             LastUpdated = Main.Ticked;
         }
@@ -342,6 +340,7 @@ namespace RageCoop.Client
             MainVehicle = Util.CreateVehicle(Model, Position);
             if (MainVehicle == null) { return false; }
             // Reapply everything to the new entity
+            _protected = false;
             _lastVehicleColors = null;
             _lastVehicleMods = new Dictionary<int, int>();
             _lastLivery = -1;

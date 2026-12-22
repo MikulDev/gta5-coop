@@ -24,6 +24,9 @@ namespace RageCoop.Client
         internal byte[] Colors { get; set; }
         internal Dictionary<int, int> Mods { get; set; }
         internal float EngineHealth { get; set; }
+        internal float BodyHealth { get; set; }
+        internal float PetrolTankHealth { get; set; }
+        internal byte[] Dents { get; set; }
         internal VehicleLockStatus LockStatus { get; set; }
         internal byte RadioStation = 255;
         internal string LicensePlate { get; set; }

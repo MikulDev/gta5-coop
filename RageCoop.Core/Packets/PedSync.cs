@@ -183,9 +183,10 @@ namespace RageCoop.Core
                     Clothes = m.ReadBytes(36);
 
                     // Read player weapon components
+                    // Packets are reused, so always start empty
+                    WeaponComponents = new Dictionary<uint, bool>();
                     if (m.ReadBoolean())
                     {
-                        WeaponComponents = new Dictionary<uint, bool>();
                         ushort comCount = m.ReadUInt16();
                         for (ushort i = 0; i < comCount; i++)
                         {

@@ -394,6 +394,9 @@ namespace RageCoop.Client
             {
                 v.DamageModel = packet.DamageModel;
                 v.EngineHealth = packet.EngineHealth;
+                v.BodyHealth = packet.BodyHealth;
+                v.PetrolTankHealth = packet.PetrolTankHealth;
+                v.Dents = packet.Dents;
                 v.Mods = packet.Mods;
                 v.Model = packet.ModelHash;
                 v.Colors = packet.Colors;
