@@ -56,6 +56,11 @@ namespace SyncTests
             Check(SyncRules.ShouldDefer(G(100), new[] { h }, false) && !SyncRules.ShouldDefer(h, new[] { G(100) }, false), "guest next to host defers, host doesn't");
             Check(!SyncRules.ShouldDefer(G(180), new[] { h }, false) && SyncRules.ShouldDefer(G(180), new[] { h }, true), "no flip-flopping between 150 and 220 m");
             Check(SyncRules.HeadingDelta(350, 10) == 20 && SyncRules.HeadingDelta(10, 350) == -20 && SyncRules.HeadingDelta(-179, 179) == -2, "heading wraps around");
+            const int none = SyncRules.NoSeat;
+            Check(SyncRules.ChooseSeat(true, true, 0, 0) == 0 && SyncRules.ChooseSeat(true, true, 2, 0) == 2, "friend driving: nearest free seat");
+            Check(SyncRules.ChooseSeat(true, true, none, 0) == 0 && SyncRules.ChooseSeat(true, true, none, none) == none, "friend's motorcycle: free seat, or none when full");
+            Check(SyncRules.ChooseSeat(false, false, 2, 0) == 2 && SyncRules.ChooseSeat(false, false, -1, 0) == null, "empty car: nearest seat, driver's side as usual");
+            Check(SyncRules.ChooseSeat(false, true, 0, 0) == null && SyncRules.ChooseSeat(false, false, none, 0) == null, "carjacking and empty motorcycles as usual");
             float half = (float)Math.Sqrt(0.5);
             Check(Math.Abs(SyncRules.RotationDelta(new Quaternion(0, 0, 0, 1), new Quaternion(half, 0, 0, half)) - 90) < 0.1 && SyncRules.RotationDelta(new Quaternion(0, 0, 0, 1), new Quaternion(0, 0, 0, -1)) < 0.1, "rotation difference");
             byte[] D(byte x) => Enumerable.Repeat(x, SyncRules.DentPoints.Length).ToArray();

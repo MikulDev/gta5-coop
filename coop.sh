@@ -102,7 +102,7 @@ cmd_build() {
     rm -rf "$tmp"
     cp bin/Release/Client/Scripts/RageCoop/RageCoop.Client.dll bin/Release/Client/Scripts/RageCoop/RageCoop.Core.dll libs/Lidgren.Network.dll prebuilt/client/
     for f in RageCoop.Server.dll RageCoop.Core.dll RageCoop.Server.deps.json RageCoop.Server.runtimeconfig.json ScriptHookVDotNet.dll ScriptHookVDotNet3.dll; do cp "bin/Release/Server/$f" prebuilt/server/; done
-    sed -n 's/.*AssemblyVersion("\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' RageCoop.Client/Properties/AssemblyInfo.cs > prebuilt/VERSION
+    sed -n 's/.*AssemblyVersion("\([0-9.]*\)".*/\1/p' RageCoop.Client/Properties/AssemblyInfo.cs > prebuilt/VERSION
     echo "Built $(cat prebuilt/VERSION). Commit and push so everybody gets it."
 }
 

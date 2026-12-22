@@ -135,6 +135,8 @@ namespace RageCoop.Client
             {
                 Game.TimeScale = 1;
             }
+            try { NearestSeat.Tick(); }
+            catch (Exception ex) { ShvdnWorkarounds.LogOnce("seat:" + ex.GetType().Name, "Choosing a seat threw: " + ex); }
             try
             {
                 EntityPool.DoSync();

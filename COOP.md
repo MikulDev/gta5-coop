@@ -29,9 +29,15 @@ An existing server is updated too: in a `RageCoopServer` folder next to this rep
    - The game's Proton prefix needs the real .NET Framework 4.8; Wine Mono crashes when story mode loads.
 5. In story mode press F9, enter a username and the host's `address:4499`, and connect. The host connects first.
 
+## Getting into cars
+
+On a controller, the usual button (Y / Triangle) takes the nearest seat, so walk to the side you want to sit on.
+On a keyboard, `G` does that and `F` always means the driver's seat. Settings in the F9 menu.
+
 ## Changing the mod
 
-Edit the code, raise the version in both `Properties/AssemblyInfo.cs` files, run `./coop.sh build` (Linux, needs the
+Edit the code, raise the version in both `Properties/AssemblyInfo.cs` files (the first three numbers if old and new
+versions can't play together), run `./coop.sh build` (Linux, needs the
 .NET SDK and the .NET 6 runtime; also runs the tests), then commit and push, including `prebuilt/`.
 
 `prebuilt/shvdn` is [ScriptHookVDotNet](https://github.com/scripthookvdotnet/scripthookvdotnet) v3.7.0-nightly.188, unmodified (zlib license).

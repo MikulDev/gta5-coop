@@ -22,6 +22,7 @@ namespace RageCoop.Client.Menus
 
         private static readonly NativeItem _menuKey = new NativeItem("Menu Key", "The key to open menu", Main.Settings.MenuKey.ToString());
         private static readonly NativeItem _passengerKey = new NativeItem("Passenger Key", "The key to enter a vehicle as passenger", Main.Settings.PassengerKey.ToString());
+        private static readonly NativeCheckboxItem _nearestSeat = new NativeCheckboxItem("Nearest seat (controller)", "The controller button to enter a vehicle picks the nearest seat instead of always the driver's", Main.Settings.NearestSeatOnController);
         private static readonly NativeItem _vehicleSoftLimit = new NativeItem("Vehicle limit (soft)", "The game won't spawn more NPC traffic if the limit is exceeded. \n-1 for unlimited (not recommended).", Main.Settings.WorldVehicleSoftLimit.ToString());
         private static readonly NativeItem _pedSoftLimit = new NativeItem("Ped limit (soft)", "The game won't spawn more NPCs if the limit is exceeded. \n-1 for unlimited (not recommended).", Main.Settings.WorldPedSoftLimit.ToString());
 
@@ -38,6 +39,11 @@ namespace RageCoop.Client.Menus
             _passengerKey.Activated += ChangePassengerKey;
             _vehicleSoftLimit.Activated += VehicleSoftLimitActivated;
             _pedSoftLimit.Activated += PedSoftLimitActivated;
+            _nearestSeat.CheckboxChanged += (s, e) =>
+            {
+                Main.Settings.NearestSeatOnController = _nearestSeat.Checked;
+                Util.SaveSettings();
+            };
             _showBlip.Activated += (s, e) =>
             {
                 Main.Settings.ShowPlayerBlip = _showBlip.Checked;
@@ -55,6 +61,7 @@ namespace RageCoop.Client.Menus
             Menu.Add(_disableVoice);
             Menu.Add(_menuKey);
             Menu.Add(_passengerKey);
+            Menu.Add(_nearestSeat);
             Menu.Add(_vehicleSoftLimit);
             Menu.Add(_pedSoftLimit);
             Menu.Add(_showBlip);

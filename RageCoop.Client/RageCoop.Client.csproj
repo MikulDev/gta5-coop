@@ -47,6 +47,7 @@
     <Compile Include="Networking\Receive.cs" />
     <Compile Include="Networking\Send.cs" />
     <Compile Include="Networking\Statistics.cs" />
+    <Compile Include="NearestSeat.cs" />
     <Compile Include="PlayerList.cs" />
     <Compile Include="Properties\AssemblyInfo.cs">
       <AutoGen>True</AutoGen>

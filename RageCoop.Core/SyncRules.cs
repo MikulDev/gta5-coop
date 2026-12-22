@@ -85,6 +85,25 @@ namespace RageCoop.Core
             return true;
         }
 
+        public const int DriverSeat = -1;
+        public const int NoSeat = -2;
+
+        /// <summary>
+        /// Where the "enter vehicle" button should lead. Null: let the game do its usual thing.
+        /// </summary>
+        /// <param name="nearest">Nearest usable seat with a door, or <see cref="NoSeat"/></param>
+        /// <param name="freePassenger">Any free passenger seat, or <see cref="NoSeat"/></param>
+        public static int? ChooseSeat(bool playerInside, bool anyoneInside, int nearest, int freePassenger)
+        {
+            if (playerInside)
+            {
+                // Never let the game drag a friend out. Motorcycles have no doors, so take whatever is free.
+                return nearest != NoSeat ? nearest : freePassenger;
+            }
+            // Only NPCs inside: carjacking. Nothing better to offer than the driver's seat: same.
+            return anyoneInside || nearest == NoSeat || nearest == DriverSeat ? (int?)null : nearest;
+        }
+
         /// <summary>Signed shortest turn from one heading to another, in degrees (-180, 180].</summary>
         public static float HeadingDelta(float from, float to)
         {

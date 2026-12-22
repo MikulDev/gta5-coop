@@ -49,6 +49,11 @@ namespace RageCoop.Client
         public Keys PassengerKey { get; set; } = Keys.G;
 
         /// <summary>
+        /// On a controller, the button to enter a vehicle leads to the nearest seat instead of always the driver's.
+        /// </summary>
+        public bool NearestSeatOnController { get; set; } = true;
+
+        /// <summary>
         /// Disable world NPC traffic, mission entities won't be affected
         /// </summary>
         public bool DisableTraffic { get; set; } = false;
