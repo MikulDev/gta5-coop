@@ -56,6 +56,10 @@ namespace SyncTests
             Check(SyncRules.ShouldDefer(G(100), new[] { h }, false) && !SyncRules.ShouldDefer(h, new[] { G(100) }, false), "guest next to host defers, host doesn't");
             Check(!SyncRules.ShouldDefer(G(180), new[] { h }, false) && SyncRules.ShouldDefer(G(180), new[] { h }, true), "no flip-flopping between 150 and 220 m");
             Check(SyncRules.HeadingDelta(350, 10) == 20 && SyncRules.HeadingDelta(10, 350) == -20 && SyncRules.HeadingDelta(-179, 179) == -2, "heading wraps around");
+            var ms = new[] { new StoryMarker { Position = new Vector3(0, 0, 0) }, new StoryMarker { Position = new Vector3(3, 0, 0), IsPoint = true }, new StoryMarker { Position = new Vector3(1, 0, 0), IsPoint = true } };
+            Check(StoryRules.FindObjective(ms, new Vector3(0, 0, 0), 4) == 2 && StoryRules.FindObjective(ms, new Vector3(50, 0, 0), 4) == -1, "nearest place to go, not people or cars");
+            Check(StoryRules.CanDisableTrigger(0) && StoryRules.CanDisableTrigger(1) && !StoryRules.CanDisableTrigger(2) && !StoryRules.CanDisableTrigger(-1), "only live mission triggers are turned off");
+            Check(StoryRules.SameMarkers(ms, ms.ToArray()) && !StoryRules.SameMarkers(ms, ms.Take(2).ToArray()), "unchanged markers aren't sent again");
             const int none = SyncRules.NoSeat;
             Check(SyncRules.ChooseSeat(true, true, 0, 0) == 0 && SyncRules.ChooseSeat(true, true, 2, 0) == 2, "friend driving: nearest free seat");
             Check(SyncRules.ChooseSeat(true, true, none, 0) == 0 && SyncRules.ChooseSeat(true, true, none, none) == none, "friend's motorcycle: free seat, or none when full");
@@ -107,6 +111,11 @@ namespace SyncTests
             Check(reused.DamageModel.BrokenDoors == 3 && reused.BodyHealth == 5 && reused.Dents.All(x => x == 9), "vehicle damage");
             RoundTrip(Veh(3, 2, default), peer, reused);
             Check(reused.DamageModel.BrokenDoors == 0 && reused.BodyHealth == 1000 && reused.Dents.All(x => x == 0), "clean car doesn't inherit the previous car's damage");
+            var many = Enumerable.Range(0, 40).Select(x => new StoryMarker { Position = new Vector3(x, 2, 3), Color = (byte)x, IsPoint = x % 2 == 0 }).ToList();
+            var st = RoundTrip(new Packets.StoryState { SenderID = 9, InMission = true, Character = -7, Markers = many }, peer);
+            Check(st.SenderID == 9 && st.InMission && !st.Switching && st.Character == -7 && st.Markers.Count == Packets.StoryState.MaxMarkers && st.Markers[3].Color == 3 && !st.Markers[3].IsPoint && st.Markers[4].IsPoint, "story state, markers capped");
+            var ac = RoundTrip(new Packets.StoryAction { SenderID = 1, TargetID = 2, Action = StoryActionType.WantsSwitch, Position = new Vector3(4, 5, 6) }, peer);
+            Check(ac.SenderID == 1 && ac.TargetID == 2 && ac.Action == StoryActionType.WantsSwitch && ac.Position.Z == 6, "story action");
             var e = RoundTrip(new Packets.EntityRemoved { ID = 5, OwnerID = 6 }, peer);
             Check(e.ID == 5 && e.OwnerID == 6, "entity removed");
         }
@@ -143,12 +152,14 @@ namespace SyncTests
                 a.Send(new Packets.EntityRemoved { ID = 5000 + i, OwnerID = 1001 }, ConnectionChannel.SyncEvents, true);
                 a.Send(new Packets.PedKilled { VictimID = 6000 + i }, ConnectionChannel.SyncEvents, true);
                 a.Send(new Packets.DoorSync { SenderID = 1001, ModelHash = i }, ConnectionChannel.SyncEvents, true);
+                a.Send(new Packets.StoryState { SenderID = 1001, Character = i }, ConnectionChannel.SyncEvents, true);
                 Thread.Sleep(5);
             }
-            Wait(() => b.Removed.Count == 100 && b.Killed.Count == 100 && b.Doors.Count == 100);
+            Wait(() => b.Removed.Count == 100 && b.Killed.Count == 100 && b.Doors.Count == 100 && b.Story.Count == 100);
             Check(b.Removed.SequenceEqual(Enumerable.Range(5000, 100)), $"100/100 removals ({b.Removed.Count})");
             Check(b.Killed.SequenceEqual(Enumerable.Range(6000, 100)), $"100/100 kills ({b.Killed.Count})");
             Check(b.Doors.SequenceEqual(Enumerable.Range(0, 100).Select(x => (float)x)), $"100/100 door states in order ({b.Doors.Count})");
+            Check(b.Story.SequenceEqual(Enumerable.Range(0, 100)), $"100/100 story states in order ({b.Story.Count})");
             Check(a.Doors.Count == 0 && a.Removed.Count == 0, "events aren't echoed to the sender");
 
             // Both grab the same vehicles at the same moment
@@ -186,9 +197,10 @@ namespace SyncTests
         public readonly ConcurrentDictionary<int, int> Owner = new();
         public readonly List<int> Removed = new(), Killed = new();
         public readonly List<float> Doors = new();
+        public readonly List<int> Story = new();
         public volatile int OwnerEvents;
 
-        public FakeClient(string name, int id, int port, string version = "1.5.14.0")
+        public FakeClient(string name, int id, int port, string version = null)
         {
             _name = name; _id = id; _version = version; _server = new IPEndPoint(IPAddress.Loopback, port);
             var c = new NetPeerConfiguration("623c92c287cc392406e7aaaac1c0f3b0") { AcceptIncomingConnections = true };
@@ -213,7 +225,7 @@ namespace SyncTests
                 {
                     var k = m.GetPacket<Packets.PublicKeyResponse>();
                     _sec.SetServerPublicKey(k.Modulus, k.Exponent);
-                    var h = new Packets.Handshake { PedID = _id, Username = _name, ModVersion = _version, PasswordEncrypted = _sec.Encrypt("".GetBytes()), InternalEndPoint = new IPEndPoint(IPAddress.Loopback, 1) };
+                    var h = new Packets.Handshake { PedID = _id, Username = _name, ModVersion = _version ?? RageCoop.Server.Server.Version.ToString(), PasswordEncrypted = _sec.Encrypt("".GetBytes()), InternalEndPoint = new IPEndPoint(IPAddress.Loopback, 1) };
                     _sec.GetSymmetricKeysCrypted(out h.AesKeyCrypted, out h.AesIVCrypted);
                     var o = _peer.CreateMessage(); h.Pack(o); _con = _peer.Connect(_server, o);
                 }
@@ -226,6 +238,7 @@ namespace SyncTests
                         case PacketType.EntityRemoved: Removed.Add(m.GetPacket<Packets.EntityRemoved>().ID); break;
                         case PacketType.PedKilled: Killed.Add(m.GetPacket<Packets.PedKilled>().VictimID); break;
                         case PacketType.DoorSync: Doors.Add(m.GetPacket<Packets.DoorSync>().ModelHash); break;
+                        case PacketType.StoryState: Story.Add(m.GetPacket<Packets.StoryState>().Character); break;
                         case PacketType.OwnerChanged: var c = m.GetPacket<Packets.OwnerChanged>(); Owner[c.ID] = c.NewOwnerID; OwnerEvents++; break;
                     }
                 }

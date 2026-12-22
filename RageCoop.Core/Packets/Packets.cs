@@ -48,6 +48,8 @@ namespace RageCoop.Core
         NozzleTransform = 37,
         EntityRemoved = 38,
         DoorSync = 39,
+        StoryState = 40,
+        StoryAction = 41,
 
         #endregion
 

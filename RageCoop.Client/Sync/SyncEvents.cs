@@ -277,6 +277,12 @@ namespace RageCoop.Client
                         HandleEntityRemoved(msg.GetPacket<Packets.EntityRemoved>());
                     }
                     break;
+                case PacketType.StoryState:
+                    StorySync.Receive(msg.GetPacket<Packets.StoryState>());
+                    break;
+                case PacketType.StoryAction:
+                    StorySync.Receive(msg.GetPacket<Packets.StoryAction>());
+                    break;
                 case PacketType.DoorSync:
                     {
                         DoorSync.Receive(msg.GetPacket<Packets.DoorSync>());

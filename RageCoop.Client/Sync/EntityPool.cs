@@ -60,6 +60,7 @@ namespace RageCoop.Client
             }
             WorldSync.Reset();
             DoorSync.Reset();
+            StorySync.Reset();
             foreach (var ped in PedsByID.Values.ToArray())
             {
                 if ((keepPlayer && (ped.ID == Main.LocalPlayerID)) || (keepMine && (ped.OwnerID == Main.LocalPlayerID))) { continue; }
@@ -376,6 +377,12 @@ namespace RageCoop.Client
             lock (VehiclesLock) { SyncVehicles(); }
             try { DoorSync.Tick(); }
             catch (Exception ex) { LogEntityError("doors", ex); }
+            try { StorySync.Tick(); }
+            catch (Exception ex)
+            {
+                ObjectiveProxy.Reset(); // Never leave the leader behind a still camera
+                LogEntityError("story", ex);
+            }
             Networking.Peer.FlushSendQueue();
         }
 
@@ -429,6 +436,7 @@ namespace RageCoop.Client
 
                     if (c.IsLocal) // Outgoing sync
                     {
+                        if (c.IsPlayer && ObjectiveProxy.Away) { continue; } // Others needn't see the detour
                         // event check
                         SyncEvents.Check(c);
                         Networking.SendPed(c, (i - pedStateIndex) >= 0 && (i - pedStateIndex) < pedStatesPerFrame);

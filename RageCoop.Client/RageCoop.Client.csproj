@@ -74,6 +74,10 @@
     <Compile Include="Sync\WorldSync.cs" />
     <Compile Include="Sync\Entities\Vehicle\SyncedVehicle.Damage.cs" />
     <Compile Include="Sync\DoorSync.cs" />
+    <Compile Include="Story\ScriptGlobals.cs" />
+    <Compile Include="Story\StorySync.cs" />
+    <Compile Include="Story\CharacterMatcher.cs" />
+    <Compile Include="Story\ObjectiveProxy.cs" />
     <Compile Include="Sync\Voice.cs" />
     <Compile Include="Util\AddOnDataProvider.cs" />
     <Compile Include="Util\Memory.cs" />

@@ -116,7 +116,8 @@ namespace RageCoop.Client
                     }
                 }
 
-                if (!Clothes.SequenceEqual(_lastClothes))
+                // Merged characters come without a record of their clothes
+                if (_lastClothes == null || !Clothes.SequenceEqual(_lastClothes))
                 {
                     SetClothes();
                 }

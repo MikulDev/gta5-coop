@@ -54,6 +54,11 @@ namespace RageCoop.Client
         public bool NearestSeatOnController { get; set; } = true;
 
         /// <summary>
+        /// While leading the story, let the others complete simple objectives with your character.
+        /// </summary>
+        public bool HelpersCompleteObjectives { get; set; } = true;
+
+        /// <summary>
         /// Disable world NPC traffic, mission entities won't be affected
         /// </summary>
         public bool DisableTraffic { get; set; } = false;

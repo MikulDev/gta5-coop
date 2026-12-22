@@ -34,6 +34,19 @@ An existing server is updated too: in a `RageCoopServer` folder next to this rep
 On a controller, the usual button (Y / Triangle) takes the nearest seat, so walk to the side you want to sit on.
 On a keyboard, `G` does that and `F` always means the driver's seat. Settings in the F9 menu.
 
+## Playing the story together
+
+The first player to connect leads: it's their story, and progress goes into their save.
+
+- **Missions** only start in the leader's game. While connected, the others' own story missions are turned off.
+- **Characters:** everybody becomes the leader's character. After the leader switches, press E / D-pad right to join them.
+- **Objectives** of the leader's mission show up on everybody's map. At a "go here" objective, a helper can press
+  E / D-pad right to complete it. The leader's character is moved there for a moment, unless they're driving or fighting.
+  Leaders can turn this off in the F9 menu.
+- The others' saves are copied to `scripts/RageCoop/Data/SaveBackups` in the game folder, once per day.
+
+Blocking missions relies on game version 1.0.3889.0. On any other version it stays off and says so.
+
 ## Changing the mod
 
 Edit the code, raise the version in both `Properties/AssemblyInfo.cs` files (the first three numbers if old and new

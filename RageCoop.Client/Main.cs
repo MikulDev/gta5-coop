@@ -322,6 +322,12 @@ namespace RageCoop.Client
 
 
             Logger.Info($">> Disconnected << reason: {reason}");
+            if (reason == "Abort")
+            {
+                // Nothing queued runs anymore
+                ScriptGlobals.ReleaseSlot();
+                ScriptGlobals.EnableTriggers();
+            }
             QueueAction(() =>
             {
                 if (MainChat.Focused)
