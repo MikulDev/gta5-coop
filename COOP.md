@@ -1,0 +1,36 @@
+# GTA V story co-op
+
+A modified [RAGECOOP](https://github.com/RAGECOOP/RAGECOOP-V), based on
+[Draythianna's fork](https://github.com/Draythianna/RAGECOOP-V), that also syncs traffic, mission NPCs,
+doors and vehicle damage. All players need the same version.
+
+## Commands
+
+| | Linux | Windows |
+|---|---|---|
+| Get the latest version and install it | `./coop.sh` | double-click `coop.cmd` |
+| Install without downloading | `./coop.sh install` | `coop.cmd install` |
+| Remove it, restoring what was there before | `./coop.sh undo` | `coop.cmd undo` |
+| Run the server (host only, needs .NET 6) | `./coop.sh server` | `coop.cmd server` |
+
+The scripts find the game through Steam. If that fails, set `GTA_DIR` to the folder with `GTA5.exe`.
+An existing server in `RageCoopServer` in your home folder is updated too (`SERVER_DIR` changes the location).
+
+## First-time setup
+
+1. Install **Grand Theft Auto V Legacy** (not Enhanced) from Steam, version 1.0.3889.0, and start story mode once.
+2. Download **Script Hook V** v3889.0 from <https://www.dev-c.com/gtav/scripthookv/> and copy `ScriptHookV.dll`,
+   `dinput8.dll` and `args.txt` from its `bin` folder to the game folder. It can't be included here.
+   Never go into GTA Online with it installed.
+3. Install Git, then `git clone` this repository and run the first command above.
+4. Linux only:
+   - Steam launch options: `WINEDLLOVERRIDES="dinput8=n,b" %command%`
+   - The game's Proton prefix needs the real .NET Framework 4.8; Wine Mono crashes when story mode loads.
+5. In story mode press F9, enter a username and the host's `address:4499`, and connect. The host connects first.
+
+## Changing the mod
+
+Edit the code, raise the version in both `Properties/AssemblyInfo.cs` files, run `./coop.sh build` (Linux, needs the
+.NET SDK and the .NET 6 runtime; also runs the tests), then commit and push, including `prebuilt/`.
+
+`prebuilt/shvdn` is [ScriptHookVDotNet](https://github.com/scripthookvdotnet/scripthookvdotnet) v3.7.0-nightly.188, unmodified (zlib license).

@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup>
+    <!-- Keep the builder's local folder names out of the published files -->
+    <PathMap>$(MSBuildThisFileDirectory)=/src/</PathMap>
+    <EnableSourceLink>false</EnableSourceLink>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+</Project>
