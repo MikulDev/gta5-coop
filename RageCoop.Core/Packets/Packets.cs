@@ -46,6 +46,8 @@ namespace RageCoop.Core
         VehicleBulletShot = 32,
         OwnerChanged = 35,
         NozzleTransform = 37,
+        EntityRemoved = 38,
+        DoorSync = 39,
 
         #endregion
 
@@ -69,7 +71,7 @@ namespace RageCoop.Core
     }
 
     [Flags]
-    internal enum PedDataFlags : ushort
+    internal enum PedDataFlags : uint
     {
         None = 0,
         IsAiming = 1 << 0,
@@ -88,6 +90,8 @@ namespace RageCoop.Core
         IsBlindFiring = 1 << 13,
         IsInvincible = 1 << 14,
         IsFullSync = 1 << 15,
+        /// <summary>Spawned by a script (mission, shop...), not ambient population.</summary>
+        IsScripted = 1 << 16,
     }
 
     internal enum ProjectileDataFlags : byte
@@ -99,7 +103,7 @@ namespace RageCoop.Core
         IsShotByVehicle = 1 << 3,
     }
     #region ===== VEHICLE DATA =====
-    internal enum VehicleDataFlags : ushort
+    internal enum VehicleDataFlags : uint
     {
         None = 0,
         IsEngineRunning = 1 << 0,
@@ -118,6 +122,8 @@ namespace RageCoop.Core
         IsFullSync = 1 << 13,
         IsOnFire = 1 << 14,
         Repaired = 1 << 15,
+        /// <summary>Spawned by a script (mission, shop...), not ambient population.</summary>
+        IsScripted = 1 << 16,
     }
 
     internal enum PlayerConfigFlags : byte

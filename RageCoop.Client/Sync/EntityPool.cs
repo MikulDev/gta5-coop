@@ -43,6 +43,22 @@ namespace RageCoop.Client
         #endregion
         public static void Cleanup(bool keepPlayer = true, bool keepMine = true)
         {
+            // Let the game clean up traffic again that we kept for the others
+            foreach (var p in PedsByID.Values.Where(x => x.IsLocal && x.Held && x.MainPed?.Exists() == true)) { p.Held = false; p.MainPed.MarkAsNoLongerNeeded(); }
+            foreach (var v in VehiclesByID.Values.Where(x => x.IsLocal && x.Held && x.MainVehicle?.Exists() == true)) { v.Held = false; v.MainVehicle.MarkAsNoLongerNeeded(); }
+
+            // Entities our own scripts still need stay in the game
+            foreach (var p in PedsByID.Values.Where(x => x.Adopted && x.MainPed != null).ToArray())
+            {
+                p.ReleasePuppet();
+                PedsByID.Remove(p.ID);
+            }
+            foreach (var v in VehiclesByID.Values.Where(x => x.Adopted || (x.MainVehicle != null && x.MainVehicle == Game.Player.Character.CurrentVehicle)).ToArray())
+            {
+                VehiclesByID.Remove(v.ID);
+            }
+            WorldSync.Reset();
+            DoorSync.Reset();
             foreach (var ped in PedsByID.Values.ToArray())
             {
                 if ((keepPlayer && (ped.ID == Main.LocalPlayerID)) || (keepMine && (ped.OwnerID == Main.LocalPlayerID))) { continue; }
@@ -112,23 +128,16 @@ namespace RageCoop.Client
 
             if (player.MainPed != p)
             {
-                // Player model changed
-                player.MainPed = p;
-
-                // Remove it from Handle_Characters
-                var pairs = PedsByHandle.Where(x => x.Value == player);
-                if (pairs.Any())
+                // Player model or character changed
+                foreach (var key in PedsByHandle.Where(x => x.Value == player).Select(x => x.Key).ToArray())
                 {
-                    var pair = pairs.First();
-
-                    // Re-add
-                    PedsByHandle.Remove(pair.Key);
-                    if (PedsByHandle.ContainsKey(p.Handle))
-                    {
-                        RemovePed(PedsByHandle[p.Handle].ID);
-                    }
-                    PedsByHandle.Add(p.Handle, player);
+                    PedsByHandle.Remove(key);
                 }
+                // The character we switched to may have been synced as an NPC. It's the player now, don't delete it.
+                if (PedsByHandle.TryGetValue(p.Handle, out var npc)) { Forget(npc); }
+                player.MainPed = p;
+                player.SendFullNextFrame = true;
+                PedsByHandle[p.Handle] = player;
             }
             return false;
         }
@@ -297,6 +306,7 @@ namespace RageCoop.Client
         private static int vehStatesPerFrame;
         private static int pedStatesPerFrame;
         private static int i;
+        private static readonly HashSet<PedHash> _mainCharacters = new HashSet<PedHash> { PedHash.Michael, PedHash.Franklin, PedHash.Franklin02, PedHash.Trevor };
         public static Ped[] allPeds = new Ped[0];
         public static Vehicle[] allVehicles = new Vehicle[0];
         public static Projectile[] allProjectiles = new Projectile[0];
@@ -304,6 +314,7 @@ namespace RageCoop.Client
         public static void DoSync()
         {
             UpdateTargets();
+            WorldSync.BeginFrame();
 #if BENCHMARK
             PerfCounter.Restart();
             Debug.TimeStamps[TimeStamp.CheckProjectiles]=PerfCounter.ElapsedTicks;
@@ -360,159 +371,169 @@ namespace RageCoop.Client
                 }
             }
 
-            i = -1;
+            lock (PedsLock) { SyncPeds(); }
+            lock (VehiclesLock) { SyncVehicles(); }
+            try { DoorSync.Tick(); }
+            catch (Exception ex) { LogEntityError("doors", ex); }
+            Networking.Peer.FlushSendQueue();
+        }
 
-            lock (PedsLock)
+        private static void SyncPeds()
+        {
+            AddPlayer();
+            var limit = Main.Settings.WorldPedSoftLimit;
+            var ambient = PedsByID.Values.Count(x => x.IsLocal && !x.Scripted && !x.IsPlayer);
+            // While switching characters the game moves the player between peds. Wait until it's done.
+            var switching = Function.Call<bool>(Hash.IS_PLAYER_SWITCH_IN_PROGRESS);
+
+            foreach (Ped p in allPeds)
             {
-                AddPlayer();
-                var mainCharacters = new List<PedHash> { PedHash.Michael, PedHash.Franklin, PedHash.Franklin02, PedHash.Trevor };
+                if (PedsByHandle.ContainsKey(p.Handle) || p == Game.Player.Character) { continue; }
+                if (switching && _mainCharacters.Contains((PedHash)p.Model.Hash)) { continue; }
 
-                foreach (Ped p in allPeds)
+                var type = p.PopulationType;
+                // Density is reduced near the limit (see WorldThread). This only catches what slips through.
+                if (limit >= 0 && ambient > limit + 10 && type == EntityPopulationType.RandomAmbient && !p.IsInVehicle() && !p.IsOnScreen)
                 {
-                    if (!PedsByHandle.ContainsKey(p.Handle) && p != Game.Player.Character && !mainCharacters.Contains((PedHash)p.Model.Hash))
-                    {
-                        if (PedsByID.Count(x => x.Value.IsLocal) > Main.Settings.WorldPedSoftLimit)
-                        {
-                            if (p.PopulationType == EntityPopulationType.RandomAmbient && !p.IsInVehicle())
-                            {
-                                p.Delete();
-                                continue;
-                            }
-                            if (p.PopulationType == EntityPopulationType.RandomScenario) continue;
-                        }
-                        // Main.Logger.Trace($"Creating SyncEntity for ped, handle:{p.Handle}");
-
-                        Add(new SyncedPed(p));
-                    }
+                    p.Delete();
+                    continue;
                 }
-#if BENCHMARK
+                var c = new SyncedPed(p);
+                Add(c);
+                if (c.Scripted) { EntityMerger.MergeNew(c); }
+                else { ambient++; }
+            }
+            WorldSync.AmbientPeds = ambient;
 
-                Debug.TimeStamps[TimeStamp.AddPeds]=PerfCounter.ElapsedTicks;
-#endif
-                var ps = PedsByID.Values.ToArray();
-                pedStateIndex += pedStatesPerFrame;
-                if (pedStateIndex >= ps.Length)
-                {
-                    pedStateIndex = 0;
-                }
+            var ps = PedsByID.Values.ToArray();
+            pedStateIndex += pedStatesPerFrame;
+            if (pedStateIndex >= ps.Length) { pedStateIndex = 0; }
 
-                foreach (SyncedPed c in ps)
+            i = -1;
+            foreach (SyncedPed c in ps)
+            {
+                i++;
+                // Removed or merged while handling an earlier one
+                if (GetPedByID(c.ID) != c) { continue; }
+                try
                 {
-                    i++;
                     if ((c.MainPed != null) && (!c.MainPed.Exists()))
                     {
-                        RemovePed(c.ID, "non-existent");
-                        continue;
+                        if (c.IsLocal) { RemovePed(c.ID, "non-existent"); continue; }
+                        // Another player's entity vanished here only. Create it again.
+                        PedsByHandle.Remove(c.MainPed.Handle);
+                        c.MainPed = null;
+                        c.Adopted = false;
                     }
 
-                    // Outgoing sync
-                    if (c.IsLocal)
+                    if (c.IsLocal) // Outgoing sync
                     {
-#if BENCHMARK
-                        var start = PerfCounter2.ElapsedTicks;
-#endif
                         // event check
                         SyncEvents.Check(c);
-
-                        Networking.SendPed(c, (i - pedStateIndex) < pedStatesPerFrame);
-#if BENCHMARK
-                        Debug.TimeStamps[TimeStamp.SendPed]=PerfCounter2.ElapsedTicks-start;
-#endif                        
+                        Networking.SendPed(c, (i - pedStateIndex) >= 0 && (i - pedStateIndex) < pedStatesPerFrame);
                     }
                     else // Incoming sync
                     {
-#if BENCHMARK
-                        var start = PerfCounter2.ElapsedTicks;
-#endif
                         c.Update();
-                        if (c.IsOutOfSync)
-                        {
-                            RemovePed(c.ID, "OutOfSync");
-                        }
-#if BENCHMARK
-                        Debug.TimeStamps[TimeStamp.UpdatePed]=PerfCounter2.ElapsedTicks-start;
-#endif
+                        if (c.IsOutOfSync) { WorldSync.DropRemote(c, "OutOfSync"); }
                     }
                 }
-#if BENCHMARK
-                Debug.TimeStamps[TimeStamp.PedTotal]=PerfCounter.ElapsedTicks;
-#endif
+                catch (Exception ex) { LogEntityError("ped", ex); }
             }
-            var check = Main.Ticked % 100 == 0;
-            i = -1;
-            lock (VehiclesLock)
+        }
+
+        private static void SyncVehicles()
+        {
+            var limit = Main.Settings.WorldVehicleSoftLimit;
+            var ambient = VehiclesByID.Values.Count(x => x.IsLocal && !x.Scripted);
+
+            foreach (Vehicle veh in allVehicles)
             {
-                foreach (Vehicle veh in allVehicles)
+                if (VehiclesByHandle.ContainsKey(veh.Handle)) { continue; }
+                var type = veh.PopulationType;
+                if (limit >= 0 && ambient > limit + 10 && !veh.IsOnScreen && veh != Main.P.CurrentVehicle
+                    && (type == EntityPopulationType.RandomAmbient || type == EntityPopulationType.RandomParked)
+                    && !veh.Occupants.Any(x => PedsByHandle.TryGetValue(x.Handle, out var o) && (!o.IsLocal || o.IsPlayer)))
                 {
-                    if (!VehiclesByHandle.ContainsKey(veh.Handle))
+                    foreach (var p in veh.Occupants)
                     {
-                        if (VehiclesByID.Count(x => x.Value.IsLocal) > Main.Settings.WorldVehicleSoftLimit)
-                        {
-                            if (veh.PopulationType == EntityPopulationType.RandomAmbient || veh.PopulationType == EntityPopulationType.RandomParked)
-                            {
-                                foreach (var p in veh.Occupants)
-                                {
-                                    p.Delete();
-                                    var c = GetPedByHandle(p.Handle);
-                                    if (c != null)
-                                    {
-                                        RemovePed(c.ID, "ThrottleTraffic");
-                                    }
-                                }
-                                veh.Delete();
-                                continue;
-                            }
-                        }
-                        // Main.Logger.Debug($"Creating SyncEntity for vehicle, handle:{veh.Handle}");
-
-                        Add(new SyncedVehicle(veh));
+                        var c = GetPedByHandle(p.Handle);
+                        if (c != null) { RemovePed(c.ID, "ThrottleTraffic"); }
+                        else { p.Delete(); }
                     }
+                    veh.Delete();
+                    continue;
                 }
-#if BENCHMARK
-                Debug.TimeStamps[TimeStamp.AddVehicles]=PerfCounter.ElapsedTicks;
-#endif
-                var vs = VehiclesByID.Values.ToArray();
-                vehStateIndex += vehStatesPerFrame;
-                if (vehStateIndex >= vs.Length)
-                {
-                    vehStateIndex = 0;
-                }
+                var v = new SyncedVehicle(veh);
+                Add(v);
+                if (v.Scripted) { EntityMerger.MergeNew(v); }
+                else { ambient++; }
+            }
+            WorldSync.AmbientVehicles = ambient;
 
-                foreach (SyncedVehicle v in vs)
+            var check = Main.Ticked % 100 == 0;
+            var vs = VehiclesByID.Values.ToArray();
+            vehStateIndex += vehStatesPerFrame;
+            if (vehStateIndex >= vs.Length) { vehStateIndex = 0; }
+
+            i = -1;
+            foreach (SyncedVehicle v in vs)
+            {
+                i++;
+                if (GetVehicleByID(v.ID) != v) { continue; }
+                try
                 {
-                    i++;
                     if ((v.MainVehicle != null) && (!v.MainVehicle.Exists()))
                     {
-                        RemoveVehicle(v.ID, "non-existent");
-                        continue;
+                        if (v.IsLocal) { RemoveVehicle(v.ID, "non-existent"); continue; }
+                        VehiclesByHandle.Remove(v.MainVehicle.Handle);
+                        v.MainVehicle = null;
+                        v.Adopted = false;
                     }
-                    if (check)
-                    {
-                        v.SetUpFixedData();
-                    }
-                    // Outgoing sync
-                    if (v.IsLocal)
+                    if (check) { v.SetUpFixedData(); }
+
+                    if (v.IsLocal) // Outgoing sync
                     {
                         if (!v.MainVehicle.IsVisible) { continue; }
                         SyncEvents.Check(v);
-
-                        Networking.SendVehicle(v, (i - vehStateIndex) < vehStatesPerFrame);
+                        Networking.SendVehicle(v, (i - vehStateIndex) >= 0 && (i - vehStateIndex) < vehStatesPerFrame);
                     }
                     else // Incoming sync
                     {
                         v.Update();
-                        if (v.IsOutOfSync)
-                        {
-                            RemoveVehicle(v.ID, "OutOfSync");
-                        }
+                        if (v.IsOutOfSync) { WorldSync.DropRemote(v, "OutOfSync"); }
                     }
                 }
-
-#if BENCHMARK
-                Debug.TimeStamps[TimeStamp.VehicleTotal]=PerfCounter.ElapsedTicks;
-#endif
+                catch (Exception ex) { LogEntityError("vehicle", ex); }
             }
-            Networking.Peer.FlushSendQueue();
+        }
+
+        /// <summary>One bad entity must not stop the ones after it from syncing.</summary>
+        private static void LogEntityError(string what, Exception ex)
+        {
+            ShvdnWorkarounds.LogOnce($"sync:{what}:{ex.GetType().Name}:{ex.TargetSite?.Name}", $"Syncing {what} threw: {ex}");
+        }
+
+        /// <summary>
+        /// Stop syncing a local entity without deleting it from the game, and tell the others.
+        /// </summary>
+        public static void Forget(SyncedPed c)
+        {
+            lock (PedsLock)
+            {
+                PedsByID.Remove(c.ID);
+                if (c.MainPed != null) { PedsByHandle.Remove(c.MainPed.Handle); }
+            }
+            API.Events.InvokePedDeleted(c);
+        }
+        public static void Forget(SyncedVehicle v)
+        {
+            lock (VehiclesLock)
+            {
+                VehiclesByID.Remove(v.ID);
+                if (v.MainVehicle != null) { VehiclesByHandle.Remove(v.MainVehicle.Handle); }
+            }
+            API.Events.InvokeVehicleDeleted(v);
         }
 
         private static void UpdateTargets()
@@ -533,7 +554,7 @@ namespace RageCoop.Client
             {
                 if (p.OwnerID == playerPedId)
                 {
-                    RemovePed(p.ID);
+                    WorldSync.DropRemote(p, "Owner left");
                 }
             }
 
@@ -541,7 +562,7 @@ namespace RageCoop.Client
             {
                 if (v.OwnerID == playerPedId)
                 {
-                    RemoveVehicle(v.ID);
+                    WorldSync.DropRemote(v, "Owner left");
                 }
             }
         }

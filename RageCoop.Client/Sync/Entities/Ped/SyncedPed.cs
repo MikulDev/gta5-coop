@@ -27,6 +27,9 @@ namespace RageCoop.Client
             p.IsOnlyDamagedByPlayer = false;
             MainPed = p;
             OwnerID = Main.LocalPlayerID;
+            Scripted = p.PopulationType == EntityPopulationType.Mission;
+            FirstPosition = p.Position;
+            SendFullNextFrame = true;
 
             //Function.Call(Hash.SET_PED_IS_IGNORED_BY_AUTO_OPEN_DOORS, false);
             MainPed.SetConfigFlag(PedConfigFlagToggles.DisableHurt, true);
@@ -53,6 +56,9 @@ namespace RageCoop.Client
 
             // Check if all data avalible
             if (!IsReady) { return; }
+
+            // Appearance unknown until the first full update
+            if (LastFullSynced == 0) { return; }
 
             // Skip update if no new sync message has arrived.
             if (!NeedUpdate) { return; }
@@ -128,7 +134,12 @@ namespace RageCoop.Client
                     }
                     else
                     {
-                        SyncEvents.TriggerPedKilled(this);
+                        // Sent reliably, so give the owner time to answer
+                        if (Environment.TickCount - _lastKillSent > 1000)
+                        {
+                            _lastKillSent = Environment.TickCount;
+                            SyncEvents.TriggerPedKilled(this);
+                        }
                     }
                 }
             }
@@ -201,6 +212,15 @@ namespace RageCoop.Client
 
         private bool CreateCharacter()
         {
+            if (!Adopted)
+            {
+                switch (EntityMerger.Resolve(this))
+                {
+                    case EntityMerger.Result.Adopted: SetClothes(); return true;
+                    case EntityMerger.Result.Wait: return false;
+                }
+            }
+            Adopted = false;
             if (MainPed != null)
             {
                 if (MainPed.Exists())
@@ -232,11 +252,39 @@ namespace RageCoop.Client
 
             Model.MarkAsNoLongerNeeded();
 
+            ConfigurePuppet();
+            SetClothes();
+
+            if (IsPlayer) { MainPed.IsInvincible = true; }
+            if (IsInvincible) { MainPed.IsInvincible = true; }
+
+            lock (EntityPool.PedsLock)
+            {
+                // Add to EntityPool so this Character can be accessed by handle.
+                EntityPool.Add(this);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Stop the ped from acting on its own; the owner's updates move it from now on.
+        /// </summary>
+        internal void ConfigurePuppet(bool keepRelationship = false)
+        {
             MainPed.BlockPermanentEvents = true;
             MainPed.CanWrithe = false;
             MainPed.CanBeDraggedOutOfVehicle = true;
             MainPed.IsOnlyDamagedByPlayer = false;
-            MainPed.RelationshipGroup = Main.SyncedPedsGroup;
+            if (IsPlayer)
+            {
+                // Same group as us, so whoever attacks us (mission enemies, gangs) attacks them too
+                MainPed.RelationshipGroup = Game.Player.Character.RelationshipGroup;
+            }
+            else if (!keepRelationship)
+            {
+                MainPed.RelationshipGroup = Main.SyncedPedsGroup;
+            }
             MainPed.IsFireProof = false;
             MainPed.IsExplosionProof = false;
 
@@ -257,19 +305,29 @@ namespace RageCoop.Client
             MainPed.SetConfigFlag(PedConfigFlagToggles.DisablePanicInVehicle, true);
             MainPed.SetConfigFlag(PedConfigFlagToggles.BlockNonTemporaryEvents, true);
             MainPed.SetConfigFlag(PedConfigFlagToggles.DisableShockingEvents, true);
+        }
 
-            SetClothes();
+        /// <summary>
+        /// Let the ped think for itself again after we became its owner.
+        /// </summary>
+        internal void ReleasePuppet()
+        {
+            MainPed.BlockPermanentEvents = false;
+            Function.Call(Hash.SET_PED_GET_OUT_UPSIDE_DOWN_VEHICLE, MainPed.Handle, true);
+            Function.Call(Hash.SET_PED_CAN_EVASIVE_DIVE, MainPed.Handle, true);
+            MainPed.SetConfigFlag(PedConfigFlagToggles.IgnoreBeingOnFire, false);
+            MainPed.SetConfigFlag(PedConfigFlagToggles.DisableExplosionReactions, false);
+            MainPed.SetConfigFlag(PedConfigFlagToggles.DisableEvasiveDives, false);
+            MainPed.SetConfigFlag(PedConfigFlagToggles.DisablePanicInVehicle, false);
+            MainPed.SetConfigFlag(PedConfigFlagToggles.BlockNonTemporaryEvents, false);
+            MainPed.SetConfigFlag(PedConfigFlagToggles.DisableShockingEvents, false);
 
-            if (IsPlayer) { MainPed.IsInvincible = true; }
-            if (IsInvincible) { MainPed.IsInvincible = true; }
-
-            lock (EntityPool.PedsLock)
-            {
-                // Add to EntityPool so this Character can be accessed by handle.
-                EntityPool.Add(this);
-            }
-
-            return true;
+            // Scripts give their own peds orders; passers-by need something to do
+            if (Scripted || MainPed.IsDead) { return; }
+            MainPed.RelationshipGroup = Function.Call<int>(Hash.GET_HASH_KEY, MainPed.Gender == Gender.Male ? "CIVMALE" : "CIVFEMALE");
+            var veh = MainPed.CurrentVehicle;
+            if (veh == null) { MainPed.Task.WanderAround(); }
+            else if (veh.Driver == MainPed) { MainPed.Task.CruiseWithVehicle(veh, 15f, DrivingStyle.Normal); }
         }
 
         private void SetClothes()

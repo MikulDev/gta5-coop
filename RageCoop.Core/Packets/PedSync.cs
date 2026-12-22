@@ -65,7 +65,7 @@ namespace RageCoop.Core
 
                 m.Write(ID);
                 m.Write(OwnerID);
-                m.Write((ushort)Flags);
+                m.Write((uint)Flags);
                 m.Write(Health);
                 m.Write(Speed);
                 if (Flags.HasPedFlag(PedDataFlags.IsRagdoll))
@@ -136,7 +136,7 @@ namespace RageCoop.Core
 
                 ID = m.ReadInt32();
                 OwnerID = m.ReadInt32();
-                Flags = (PedDataFlags)m.ReadUInt16();
+                Flags = (PedDataFlags)m.ReadUInt32();
                 Health = m.ReadInt32();
                 Speed = m.ReadByte();
 

@@ -1,0 +1,108 @@
+using GTA.Math;
+using System;
+using System.Collections.Generic;
+
+namespace RageCoop.Core
+{
+    internal struct PlayerView
+    {
+        public int ID;
+        public bool IsHost;
+        public Vector3 Position;
+        public PlayerView(int id, bool isHost, Vector3 position)
+        {
+            ID = id; IsHost = isHost; Position = position;
+        }
+    }
+
+    /// <summary>
+    /// The decisions every client has to make the same way for the shared world to stay consistent.
+    /// Kept free of game calls so they can be tested outside GTA.
+    /// </summary>
+    internal static class SyncRules
+    {
+        /// <summary>Stop spawning ambient traffic when a higher ranked player is closer than this.</summary>
+        public const float DeferEnterDistance = 150;
+        /// <summary>Start again once they are further than this. The gap prevents flip-flopping.</summary>
+        public const float DeferExitDistance = 220;
+
+        /// <summary>Keep an ambient entity alive for another player within this range of it.</summary>
+        public const float HoldEnterDistance = 130;
+        public const float HoldExitDistance = 170;
+
+        /// <summary>Entities further than this from their owner may be handed to a closer player.</summary>
+        public const float HandoverMinOwnerDistance = 120;
+        public const float HandoverMaxTargetDistance = 100;
+
+        public const float PedMergeDistance = 4;
+        public const float VehicleMergeDistance = 6;
+
+        /// <summary>Host first, then the lower ID. Total order, so two clients never disagree.</summary>
+        public static bool Outranks(int idA, bool hostA, int idB, bool hostB)
+        {
+            return hostA != hostB ? hostA : idA < idB;
+        }
+
+        /// <summary>Whether <paramref name="me"/> should leave traffic and pedestrian spawning to somebody else.</summary>
+        public static bool ShouldDefer(PlayerView me, IEnumerable<PlayerView> others, bool deferring)
+        {
+            var range = deferring ? DeferExitDistance : DeferEnterDistance;
+            foreach (var o in others)
+            {
+                if (Outranks(o.ID, o.IsHost, me.ID, me.IsHost) && o.Position.DistanceTo(me.Position) < range) { return true; }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Both players' scripts spawned the same thing. True if the remote copy should take over the local one.
+        /// The two clients call this with the roles swapped and always get opposite answers.
+        /// </summary>
+        public static bool RemoteWins(bool remoteDrivenByPlayer, bool localDrivenByPlayer, bool remoteOwnerOutranksMe)
+        {
+            return remoteDrivenByPlayer != localDrivenByPlayer ? remoteDrivenByPlayer : remoteOwnerOutranksMe;
+        }
+
+        public static bool ShouldHold(float nearestOtherPlayer, bool holding)
+        {
+            return nearestOtherPlayer < (holding ? HoldExitDistance : HoldEnterDistance);
+        }
+
+        public static bool ShouldHandOver(float ownerDistance, float targetDistance)
+        {
+            return ownerDistance > HandoverMinOwnerDistance && targetDistance < HandoverMaxTargetDistance;
+        }
+
+        /// <summary>The player closest to a door decides its state; ties go to the lower ID.</summary>
+        public static bool IsDoorAuthority(Vector3 door, PlayerView me, IEnumerable<PlayerView> others)
+        {
+            var mine = me.Position.DistanceTo(door);
+            foreach (var o in others)
+            {
+                var theirs = o.Position.DistanceTo(door);
+                if (theirs < mine || (theirs == mine && o.ID < me.ID)) { return false; }
+            }
+            return true;
+        }
+
+        /// <summary>Signed shortest turn from one heading to another, in degrees (-180, 180].</summary>
+        public static float HeadingDelta(float from, float to)
+        {
+            var d = (to - from) % 360f;
+            if (d > 180f) { d -= 360f; }
+            else if (d <= -180f) { d += 360f; }
+            return d;
+        }
+
+        /// <summary>
+        /// Spawn density (0-1) for a population count. Fades out near the limit instead of
+        /// spawning entities and deleting them again.
+        /// </summary>
+        public static float DensityFor(int count, int limit)
+        {
+            if (limit < 0) { return 1; }
+            if (count >= limit) { return 0; }
+            return Math.Min(1f, (limit - count) / Math.Max(1f, limit * 0.3f));
+        }
+    }
+}

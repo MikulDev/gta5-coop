@@ -18,6 +18,7 @@ using System.Text;
 [assembly: InternalsVisibleTo("RageCoop.Client")]
 [assembly: InternalsVisibleTo("RageCoop.Client.Installer")]
 [assembly: InternalsVisibleTo("RageCoop.ResourceBuilder")]
+[assembly: InternalsVisibleTo("SyncTests")]
 namespace RageCoop.Core
 {
     internal static class CoreUtils

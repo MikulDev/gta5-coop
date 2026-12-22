@@ -36,7 +36,8 @@ namespace RageCoop.Client
                 if (value == _ownerID && Owner != null) { return; }
                 _ownerID = value;
                 Owner = PlayerList.GetPlayer(value);
-                if (this is SyncedPed && Owner != null)
+                // Only the player's own ped is their character, not every NPC they own
+                if (this is SyncedPed && Owner != null && ID == value)
                 {
                     Owner.Character = ((SyncedPed)this);
                 }
@@ -49,8 +50,23 @@ namespace RageCoop.Client
         /// </summary>
         public bool IsOutOfSync
         {
-            get => Main.Ticked - LastSynced > 200 && ID != 0;
+            get => LastSyncedStopWatch.ElapsedMilliseconds > TimeoutMs && ID != 0;
         }
+        /// <summary>
+        /// Removals are announced, so this only catches owners that went silent or are out of range.
+        /// </summary>
+        protected virtual int TimeoutMs => 30000;
+
+        /// <summary>Spawned by a script (mission, shop...) in its owner's game.</summary>
+        internal bool Scripted { get; set; }
+        /// <summary>We keep this entity from being cleaned up by the game.</summary>
+        internal bool Held { get; set; }
+        /// <summary>Controlled by another player, but the entity belongs to a script in our game.</summary>
+        internal bool Adopted { get; set; }
+        /// <summary>Where it was when we first saw it.</summary>
+        internal Vector3 FirstPosition { get; set; }
+        internal int? WaitingSince { get; set; }
+
         internal bool IsReady
         {
             get => LastSynced > 0 || LastFullSynced == 0;
@@ -98,8 +114,12 @@ namespace RageCoop.Client
         }
         protected Vector3 Predict(Vector3 input)
         {
-            return (Owner.PacketTravelTime + 0.001f * LastSyncedStopWatch.ElapsedMilliseconds) * Velocity + input;
+            // Don't let things fly off when no updates arrive
+            var elapsed = System.Math.Min(LastSyncedStopWatch.ElapsedMilliseconds, StaleMs);
+            return (Owner.PacketTravelTime + 0.001f * elapsed) * Velocity + input;
         }
+        protected const int StaleMs = 500;
+        protected bool IsStale => LastSyncedStopWatch.ElapsedMilliseconds > StaleMs;
         private float _accumulatedOff = 0;
         protected bool IsOff(float thisOff, float tolerance = 3, float limit = 30)
         {

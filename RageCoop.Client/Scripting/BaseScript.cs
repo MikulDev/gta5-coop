@@ -14,8 +14,8 @@ namespace RageCoop.Client.Scripting
         private bool _isHost = false;
         public override void OnStart()
         {
-            API.Events.OnPedDeleted += (s, p) => { API.SendCustomEvent(CustomEvents.OnPedDeleted, p.ID); };
-            API.Events.OnVehicleDeleted += (s, p) => { API.SendCustomEvent(CustomEvents.OnVehicleDeleted, p.ID); };
+            API.Events.OnPedDeleted += (s, p) => { if (Networking.IsOnServer) { API.SendCustomEvent(CustomEvents.OnPedDeleted, p.ID); SyncEvents.TriggerRemoved(p); } };
+            API.Events.OnVehicleDeleted += (s, p) => { if (Networking.IsOnServer) { API.SendCustomEvent(CustomEvents.OnVehicleDeleted, p.ID); SyncEvents.TriggerRemoved(p); } };
             API.Events.OnPlayerDied += (s, m) => { API.SendCustomEvent(CustomEvents.OnPlayerDied, m); };
 
             API.RegisterCustomEventHandler(CustomEvents.SetAutoRespawn, SetAutoRespawn);

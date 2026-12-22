@@ -14,18 +14,10 @@ namespace RageCoop.Client
         internal BlipColor BlipColor = (BlipColor)255;
         internal BlipSprite BlipSprite = 0;
         internal float BlipScale = 1;
-        internal int VehicleID
-        {
-            get => CurrentVehicle?.ID ?? 0;
-            set
-            {
-                if (CurrentVehicle == null || value != CurrentVehicle?.ID)
-                {
-                    CurrentVehicle = EntityPool.GetVehicleByID(value);
-                }
-            }
-        }
-        internal SyncedVehicle CurrentVehicle { get; private set; }
+        internal int VehicleID { get; set; }
+        /// <summary>Looked up every time: the vehicle may arrive after the ped, or be replaced.</summary>
+        internal SyncedVehicle CurrentVehicle => EntityPool.GetVehicleByID(VehicleID);
+        private int _lastKillSent;
         internal VehicleSeat Seat;
         public bool IsPlayer { get => OwnerID == ID && ID != 0; }
         public Ped MainPed { get; internal set; }

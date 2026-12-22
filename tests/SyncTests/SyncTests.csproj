@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests the sync rules, packet formats and the server's relay with fake clients. Run: dotnet run -c Release -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net6.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>NETSDK1138</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../RageCoop.Client/Security.cs" />
+    <ProjectReference Include="../../RageCoop.Core/RageCoop.Core.csproj" />
+    <ProjectReference Include="../../RageCoop.Server/RageCoop.Server.csproj" />
+    <ProjectReference Include="../../RageCoop.ShvdnStub/RageCoop.ShvdnStub.csproj" />
+    <Reference Include="Lidgren.Network"><HintPath>../../libs/Lidgren.Network.dll</HintPath></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>../../libs/Newtonsoft.Json.dll</HintPath></Reference>
+    <Reference Include="ScriptHookVDotNet3"><HintPath>../../libs/ScriptHookVDotNet3.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

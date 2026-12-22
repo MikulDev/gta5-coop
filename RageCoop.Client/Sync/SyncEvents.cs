@@ -14,7 +14,14 @@ namespace RageCoop.Client
         #region TRIGGER
         public static void TriggerPedKilled(SyncedPed victim)
         {
-            Networking.SendSync(new Packets.PedKilled() { VictimID = victim.ID }, ConnectionChannel.SyncEvents);
+            Networking.SendSync(new Packets.PedKilled() { VictimID = victim.ID }, ConnectionChannel.SyncEvents, NetDeliveryMethod.ReliableOrdered);
+        }
+
+        public static void TriggerRemoved(SyncedEntity e)
+        {
+            if (!Networking.IsOnServer) { return; }
+            Networking.SendSync(new Packets.EntityRemoved() { ID = e.ID, OwnerID = Main.LocalPlayerID },
+                ConnectionChannel.SyncEvents, NetDeliveryMethod.ReliableOrdered);
         }
 
         public static void TriggerChangeOwner(int vehicleID, int newOwnerID)
@@ -84,11 +91,31 @@ namespace RageCoop.Client
         private static void HandleOwnerChanged(Packets.OwnerChanged p)
         {
             var v = EntityPool.GetVehicleByID(p.ID);
-            if (v == null) { return; }
-            v.OwnerID = p.NewOwnerID;
-            v.LastSynced = Main.Ticked;
-            v.Position = v.MainVehicle.Position;
-            v.Quaternion = v.MainVehicle.Quaternion;
+            var ped = v == null ? EntityPool.GetPedByID(p.ID) : null;
+            var e = (SyncedEntity)v ?? ped;
+            if (e == null || e.OwnerID == p.NewOwnerID) { return; }
+            if (p.NewOwnerID != Main.LocalPlayerID)
+            {
+                WorldSync.BecomeRemote(e, p.NewOwnerID);
+            }
+            else if (v != null ? v.MainVehicle?.Exists() == true : ped.MainPed?.Exists() == true)
+            {
+                WorldSync.BecomeLocal(e);
+            }
+            else
+            {
+                // Given to us, but it never loaded here. Removing a local entity tells the others.
+                e.OwnerID = p.NewOwnerID;
+                if (v != null) { EntityPool.RemoveVehicle(v.ID, "Never loaded"); }
+                else { EntityPool.RemovePed(ped.ID, "Never loaded"); }
+            }
+        }
+        private static void HandleEntityRemoved(Packets.EntityRemoved p)
+        {
+            var e = (SyncedEntity)EntityPool.GetVehicleByID(p.ID) ?? EntityPool.GetPedByID(p.ID);
+            if (e != null && e.OwnerID != p.OwnerID) { return; } // It changed hands in the meantime
+            WorldSync.Bury(p.ID);
+            if (e != null) { WorldSync.DropRemote(e, "Removed by owner", ownerDeleted: true); }
         }
         private static void HandleNozzleTransform(Packets.NozzleTransform p)
         {
@@ -242,6 +269,16 @@ namespace RageCoop.Client
                 case PacketType.OwnerChanged:
                     {
                         HandleOwnerChanged(msg.GetPacket<Packets.OwnerChanged>());
+                    }
+                    break;
+                case PacketType.EntityRemoved:
+                    {
+                        HandleEntityRemoved(msg.GetPacket<Packets.EntityRemoved>());
+                    }
+                    break;
+                case PacketType.DoorSync:
+                    {
+                        DoorSync.Receive(msg.GetPacket<Packets.DoorSync>());
                     }
                     break;
                 case PacketType.PedKilled:

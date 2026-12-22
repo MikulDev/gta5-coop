@@ -189,7 +189,7 @@ namespace RageCoop.Client
         {
             if (p == null) { return null; }
             var c = EntityPool.GetPedByHandle(p.Handle);
-            if (c == null) { EntityPool.Add(c = new SyncedPed(p)); }
+            if (c == null) { EntityPool.ThreadSafe.Add(c = new SyncedPed(p)); }
             return c;
         }
 
@@ -197,7 +197,7 @@ namespace RageCoop.Client
         {
             if (veh == null) { return null; }
             var v = EntityPool.GetVehicleByHandle(veh.Handle);
-            if (v == null) { EntityPool.Add(v = new SyncedVehicle(veh)); }
+            if (v == null) { EntityPool.ThreadSafe.Add(v = new SyncedVehicle(veh)); }
             return v;
         }
 

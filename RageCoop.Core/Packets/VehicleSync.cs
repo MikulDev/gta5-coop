@@ -61,7 +61,7 @@ namespace RageCoop.Core
 
                 m.Write(ID);
                 m.Write(OwnerID);
-                m.Write((ushort)Flags);
+                m.Write((uint)Flags);
                 m.Write(Position);
                 m.Write(Quaternion);
                 m.Write(Velocity);
@@ -143,7 +143,7 @@ namespace RageCoop.Core
 
                 ID = m.ReadInt32();
                 OwnerID = m.ReadInt32();
-                Flags = (VehicleDataFlags)m.ReadUInt16();
+                Flags = (VehicleDataFlags)m.ReadUInt32();
                 Position = m.ReadVector3();
                 Quaternion = m.ReadQuaternion();
                 Velocity = m.ReadVector3();

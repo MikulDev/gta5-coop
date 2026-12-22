@@ -30,8 +30,11 @@ namespace RageCoop.Client
         {
             if (sp.LastSentStopWatch.ElapsedMilliseconds < SyncInterval)
             {
+                sp.SendFullNextFrame |= full;
                 return;
             }
+            // The full-state turn may fall into the send interval, so remember it
+            full = sp.SendFullNextFrame |= full;
             Ped ped = sp.MainPed;
             var p = SendPackets.PedPacket;
             p.ID = sp.ID;
@@ -41,6 +44,7 @@ namespace RageCoop.Client
             p.Velocity = ped.ReadVelocity();
             p.Speed = ped.GetPedSpeed();
             p.Flags = ped.GetPedFlags();
+            if (sp.Scripted) { p.Flags |= PedDataFlags.IsScripted; }
             p.Heading = ped.Heading;
             if (p.Flags.HasPedFlag(PedDataFlags.IsAiming))
             {
@@ -58,8 +62,9 @@ namespace RageCoop.Client
                 if (p.Speed >= 4)
                 {
                     var veh = ped.CurrentVehicle?.GetSyncEntity() ?? ped.VehicleTryingToEnter?.GetSyncEntity() ?? ped.LastVehicle?.GetSyncEntity();
-                    p.VehicleID = veh?.ID ?? 0;
-                    if (p.VehicleID == 0) { Main.Logger.Error("Invalid vehicle"); }
+                    // Getting in or out while the vehicle disappeared; the next update will be right
+                    if (veh == null) { return; }
+                    p.VehicleID = veh.ID;
                     if (p.Speed == 5)
                     {
                         p.Seat = ped.GetSeatTryingToEnter();
@@ -70,7 +75,7 @@ namespace RageCoop.Client
                     }
                     if (!veh.IsLocal && p.Speed == 4 && p.Seat == VehicleSeat.Driver)
                     {
-                        veh.OwnerID = Main.LocalPlayerID;
+                        WorldSync.BecomeLocal(veh);
                         SyncEvents.TriggerChangeOwner(veh.ID, Main.LocalPlayerID);
                     }
                 }
@@ -109,19 +114,23 @@ namespace RageCoop.Client
                     p.BlipColor = (BlipColor)255;
                 }
             }
+            sp.SendFullNextFrame = false;
             SendSync(p, ConnectionChannel.PedSync);
         }
         public static void SendVehicle(SyncedVehicle v, bool full)
         {
             if (v.LastSentStopWatch.ElapsedMilliseconds < SyncInterval)
             {
+                v.SendFullNextFrame |= full;
                 return;
             }
+            full = v.SendFullNextFrame |= full;
             Vehicle veh = v.MainVehicle;
             var packet = SendPackets.VehicelPacket;
             packet.ID = v.ID;
             packet.OwnerID = v.OwnerID;
             packet.Flags = v.GetVehicleFlags();
+            if (v.Scripted) { packet.Flags |= VehicleDataFlags.IsScripted; }
             packet.SteeringAngle = veh.SteeringAngle;
             packet.Position = veh.ReadPosition();
             packet.Velocity = veh.Velocity;
@@ -160,6 +169,7 @@ namespace RageCoop.Client
                 }
                 v.LastEngineHealth = packet.EngineHealth;
             }
+            v.SendFullNextFrame = false;
             SendSync(packet, ConnectionChannel.VehicleSync);
         }
         public static void SendProjectile(SyncedProjectile sp)

@@ -20,6 +20,7 @@ namespace RageCoop.Client
         public bool Exploded => Flags.HasProjDataFlag(ProjectileDataFlags.Exploded);
 
         internal override Player Owner => Shooter.Owner;
+        protected override int TimeoutMs => 3500;
         /// <summary>
         /// Invalid property for projectile.
         /// </summary>

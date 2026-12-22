@@ -303,18 +303,22 @@ namespace RageCoop.Client
 
         private static void PedSync(Packets.PedSync packet)
         {
+            // Runs on the network thread
+            lock (EntityPool.PedsLock) { PedSyncLocked(packet); }
+        }
+        private static void PedSyncLocked(Packets.PedSync packet)
+        {
             SyncedPed c = EntityPool.GetPedByID(packet.ID);
             if (c == null)
             {
-                if (EntityPool.PedsByID.Count(x => x.Value.OwnerID == packet.OwnerID) < Main.Settings.WorldPedSoftLimit / PlayerList.Players.Count ||
-                    /*EntityPool.VehiclesByID.Any(x => x.Value.Position.DistanceTo(packet.Position) < 2) ||*/ // allows players to exceed the peds limit
-                    packet.ID == packet.OwnerID)
-                {
-                    // Main.Logger.Debug($"Creating character for incoming sync:{packet.ID}");
-                    EntityPool.ThreadSafe.Add(c = new SyncedPed(packet.ID));
-                }
-                else return;
+                if (WorldSync.IsBuried(packet.ID)) { return; }
+                var scripted = packet.Flags.HasPedFlag(PedDataFlags.IsScripted);
+                // The sender limits their population. Dropping more here would only make the worlds differ.
+                if (packet.ID != packet.OwnerID && !scripted && EntityPool.PedsByID.Count >= WorldSync.MaxPeds) { return; }
+                EntityPool.Add(c = new SyncedPed(packet.ID) { FirstPosition = packet.Position, Scripted = scripted });
             }
+            // Late packet from before we took over
+            if (c.IsLocal) { return; }
             c.ID = packet.ID;
             c.OwnerID = packet.OwnerID;
             c.Health = packet.Health;
@@ -322,6 +326,7 @@ namespace RageCoop.Client
             c.Velocity = packet.Velocity;
             c.Speed = packet.Speed;
             c.Flags = packet.Flags;
+            c.Scripted = packet.Flags.HasPedFlag(PedDataFlags.IsScripted);
             c.Heading = packet.Heading;
             c.Position = packet.Position;
             c.LastSyncedStopWatch.Restart();
@@ -357,21 +362,24 @@ namespace RageCoop.Client
         }
         private static void VehicleSync(Packets.VehicleSync packet)
         {
+            // Runs on the network thread
+            lock (EntityPool.VehiclesLock) { VehicleSyncLocked(packet); }
+        }
+        private static void VehicleSyncLocked(Packets.VehicleSync packet)
+        {
             SyncedVehicle v = EntityPool.GetVehicleByID(packet.ID);
             if (v == null)
             {
-                if (EntityPool.VehiclesByID.Count(x => x.Value.OwnerID == packet.OwnerID) < Main.Settings.WorldVehicleSoftLimit / PlayerList.Players.Count ||
-                    EntityPool.PedsByID.Any(x => x.Value.VehicleID == packet.ID || x.Value.Position.DistanceTo(packet.Position) < 2))
-                {
-                    // Main.Logger.Debug($"Creating vehicle for incoming sync:{packet.ID}");
-                    EntityPool.ThreadSafe.Add(v = new SyncedVehicle(packet.ID));
-                }
-                else return;
+                if (WorldSync.IsBuried(packet.ID)) { return; }
+                var scripted = packet.Flags.HasVehFlag(VehicleDataFlags.IsScripted);
+                if (!scripted && EntityPool.VehiclesByID.Count >= WorldSync.MaxVehicles) { return; }
+                EntityPool.Add(v = new SyncedVehicle(packet.ID) { FirstPosition = packet.Position, Scripted = scripted });
             }
             if (v.IsLocal) { return; }
             v.ID = packet.ID;
             v.OwnerID = packet.OwnerID;
             v.Flags = packet.Flags;
+            v.Scripted = packet.Flags.HasVehFlag(VehicleDataFlags.IsScripted);
             v.Position = packet.Position;
             v.Quaternion = packet.Quaternion;
             v.SteeringAngle = packet.SteeringAngle;

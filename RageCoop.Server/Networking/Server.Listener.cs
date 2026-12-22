@@ -131,13 +131,20 @@ namespace RageCoop.Server
                                             if (Settings.UseP2P) { break; }
                                             try
                                             {
-                                                var toSend = MainNetServer.Connections.Exclude(message.SenderConnection);
+                                                // Ownership changes go back to the sender too: when two players claim the
+                                                // same vehicle at once, both then see the claims in the same order and
+                                                // agree on the last one.
+                                                var toSend = type == PacketType.OwnerChanged
+                                                    ? new System.Collections.Generic.List<NetConnection>(MainNetServer.Connections)
+                                                    : MainNetServer.Connections.Exclude(message.SenderConnection);
                                                 if (toSend.Count != 0)
                                                 {
                                                     var outgoingMessage = MainNetServer.CreateMessage();
                                                     outgoingMessage.Write((byte)type);
                                                     outgoingMessage.Write(message.ReadBytes(message.LengthBytes - 1));
-                                                    MainNetServer.SendMessage(outgoingMessage, toSend, NetDeliveryMethod.UnreliableSequenced, (byte)ConnectionChannel.SyncEvents);
+                                                    MainNetServer.SendMessage(outgoingMessage, toSend,
+                                                        type.IsReliableSyncEvent() ? NetDeliveryMethod.ReliableOrdered : NetDeliveryMethod.UnreliableSequenced,
+                                                        (byte)ConnectionChannel.SyncEvents);
                                                 }
                                             }
                                             catch (Exception e)

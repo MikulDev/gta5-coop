@@ -67,5 +67,23 @@ namespace RageCoop.Core
         {
             return (30 <= (byte)p) && ((byte)p <= 40);
         }
+
+        /// <summary>
+        /// Events that change the world for good. Losing one leaves the clients disagreeing, so
+        /// they are sent reliably; the rest are momentary effects.
+        /// </summary>
+        internal static bool IsReliableSyncEvent(this PacketType p)
+        {
+            switch (p)
+            {
+                case PacketType.PedKilled:
+                case PacketType.OwnerChanged:
+                case PacketType.EntityRemoved:
+                case PacketType.DoorSync:
+                    return true;
+                default:
+                    return false;
+            }
+        }
     }
 }

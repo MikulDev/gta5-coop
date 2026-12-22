@@ -27,6 +27,9 @@ namespace RageCoop.Client
             MainVehicle = v;
             MainVehicle.CanPretendOccupants = false;
             OwnerID = Main.LocalPlayerID;
+            Scripted = v.PopulationType == EntityPopulationType.Mission;
+            FirstPosition = v.Position;
+            SendFullNextFrame = true;
             SetUpFixedData();
 
         }
@@ -76,6 +79,9 @@ namespace RageCoop.Client
 
             // Check if all data avalible
             if (!IsReady || Owner == null) { return; }
+
+            // Model unknown until the first full update
+            if (LastFullSynced == 0) { return; }
 
             // Check existence
             if ((MainVehicle == null) || (!MainVehicle.Exists()) || (MainVehicle.Model != Model))
@@ -268,17 +274,18 @@ namespace RageCoop.Client
             var current = MainVehicle.ReadPosition();
             var dist = current.DistanceTo(_predictedPosition);
             var cali = dist * (_predictedPosition - current);
-            if (Velocity.Length() < 0.1) { cali *= 10; }
+            var velocity = IsStale ? default(Vector3) : Velocity;
+            if (velocity.Length() < 0.1) { cali *= 10; }
             if (dist > 10)
             {
                 MainVehicle.Position = _predictedPosition;
-                MainVehicle.Velocity = Velocity;
+                MainVehicle.Velocity = velocity;
                 MainVehicle.Quaternion = Quaternion;
                 return;
             }
             if (dist > 0.03)
             {
-                MainVehicle.Velocity = Velocity + cali;
+                MainVehicle.Velocity = velocity + cali;
             }
 
             Vector3 calirot;
@@ -308,28 +315,36 @@ namespace RageCoop.Client
         }
         private bool CreateVehicle()
         {
-            var existing = World.GetNearbyVehicles(Position, 2).ToList().FirstOrDefault();
-            if (existing != null && existing != MainVehicle)
+            if (!Adopted)
             {
-                if (EntityPool.VehiclesByHandle.ContainsKey(existing.Handle))
+                switch (EntityMerger.Resolve(this))
                 {
-                    EntityPool.RemoveVehicle(ID);
-                    return false;
+                    case EntityMerger.Result.Adopted: return true;
+                    case EntityMerger.Result.Wait: return false;
                 }
-                existing.Delete();
             }
-            MainVehicle?.Delete();
-            MainVehicle = Util.CreateVehicle(Model, Position);
+            Adopted = false;
             if (!Model.IsInCdImage)
             {
                 // GTA.UI.Notification.Show($"~r~(Vehicle)Model ({CurrentVehicleModelHash}) cannot be loaded!");
                 return false;
             }
-            if (MainVehicle == null)
+            if (!Model.IsLoaded)
             {
                 Model.Request();
                 return false;
             }
+            if (MainVehicle != null)
+            {
+                EntityPool.VehiclesByHandle.Remove(MainVehicle.Handle);
+                MainVehicle.Delete();
+            }
+            MainVehicle = Util.CreateVehicle(Model, Position);
+            if (MainVehicle == null) { return false; }
+            // Reapply everything to the new entity
+            _lastVehicleColors = null;
+            _lastVehicleMods = new Dictionary<int, int>();
+            _lastLivery = -1;
             lock (EntityPool.VehiclesLock)
             {
                 EntityPool.Add(this);

@@ -1,5 +1,6 @@
 ﻿using GTA;
 using GTA.Native;
+using RageCoop.Core;
 using System;
 
 namespace RageCoop.Client
@@ -23,6 +24,7 @@ namespace RageCoop.Client
         }
 
         private static bool _trafficEnabled;
+        private static bool _deferring;
         private void OnTick(object sender, EventArgs e)
         {
             if (Game.IsLoading || !Networking.IsOnServer)
@@ -75,9 +77,37 @@ namespace RageCoop.Client
                 Function.Call(Hash.SUPPRESS_SHOCKING_EVENTS_NEXT_FRAME);
                 Function.Call(Hash.SUPPRESS_AGITATION_EVENTS_NEXT_FRAME);
             }
+            else
+            {
+                if (_deferring != WorldSync.Deferring)
+                {
+                    _deferring = WorldSync.Deferring;
+                    Function.Call(Hash.SET_PED_POPULATION_BUDGET, _deferring ? 0 : 3);
+                    Function.Call(Hash.SET_VEHICLE_POPULATION_BUDGET, _deferring ? 0 : 3);
+                    Function.Call(Hash.SET_RANDOM_TRAINS, !_deferring);
+                    Function.Call(Hash.SET_RANDOM_BOATS, !_deferring);
+                }
+                SetDensity(_deferring ? 0 : SyncRules.DensityFor(WorldSync.AmbientPeds, Main.Settings.WorldPedSoftLimit),
+                    _deferring ? 0 : SyncRules.DensityFor(WorldSync.AmbientVehicles, Main.Settings.WorldVehicleSoftLimit));
+            }
+        }
+        private static void SetDensity(float peds, float vehicles)
+        {
+            if (peds < 1)
+            {
+                Function.Call(Hash.SET_PED_DENSITY_MULTIPLIER_THIS_FRAME, peds);
+                Function.Call(Hash.SET_SCENARIO_PED_DENSITY_MULTIPLIER_THIS_FRAME, peds, peds);
+            }
+            if (vehicles < 1)
+            {
+                Function.Call(Hash.SET_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME, vehicles);
+                Function.Call(Hash.SET_RANDOM_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME, vehicles);
+                Function.Call(Hash.SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME, vehicles);
+            }
         }
         public static void Traffic(bool enable)
         {
+            _deferring = false;
             ChangeTraffic(enable);
             _trafficEnabled = enable;
         }
