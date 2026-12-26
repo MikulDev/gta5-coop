@@ -32,6 +32,7 @@ namespace RageCoop.Client
         private static bool _toldOwnMission, _toldUnsupported;
         private static Vector3? _tried;
         private static readonly List<Blip> _blips = new List<Blip>();
+        private static readonly List<StoryMarker> _shown = new List<StoryMarker>();
 
         public static bool Leading => _leader?.ID == Main.LocalPlayerID;
 
@@ -50,6 +51,8 @@ namespace RageCoop.Client
         {
             ScriptGlobals.ReleaseSlot();
             ScriptGlobals.EnableTriggers();
+            SharedPolice.Release();
+            WorldMirror.Reset();
             CharacterMatcher.Restore();
             _state = null;
             _joinOfferUntil = 0;
@@ -71,6 +74,7 @@ namespace RageCoop.Client
                 Notification.PostTicker(Leading ? "~g~This is your story.~s~ Missions you start are shared." : $"This is ~h~{leader.Username}~h~'s story. They start the missions.", false);
                 if (!Leading) { SaveBackup.Create(); }
             }
+            Allies.Tick();
             if (Leading) { Lead(); }
             else { Follow(); }
         }
@@ -80,6 +84,7 @@ namespace RageCoop.Client
         private static void Lead()
         {
             ObjectiveProxy.Tick();
+            WorldMirror.Lead();
             var now = Environment.TickCount;
             if (now - _lastCheck < SendInterval || ObjectiveProxy.Away) { return; }
             _lastCheck = now;
@@ -89,11 +94,12 @@ namespace RageCoop.Client
                 InMission = Game.IsMissionActive || ScriptGlobals.StoryMissionRunning,
                 Switching = IsSwitching,
                 Character = Main.P.Model.Hash,
+                Wanted = (byte)Game.Player.WantedLevel,
             };
             if (state.InMission) { state.Markers = CollectMarkers(); }
             // Repeated now and then for players who just joined
             if (_sent != null && now - _lastSend < ResendInterval && _sent.InMission == state.InMission && _sent.Switching == state.Switching
-                && _sent.Character == state.Character && StoryRules.SameMarkers(_sent.Markers, state.Markers)) { return; }
+                && _sent.Character == state.Character && _sent.Wanted == state.Wanted && StoryRules.SameMarkers(_sent.Markers, state.Markers)) { return; }
             _sent = state;
             _lastSend = now;
             Networking.SendSync(state, ConnectionChannel.SyncEvents, NetDeliveryMethod.ReliableOrdered);
@@ -109,14 +115,34 @@ namespace RageCoop.Client
                 if (blip != null) { ours.Add(blip.Handle); }
             }
             var result = new List<StoryMarker>();
-            foreach (var b in World.GetAllBlips(BlipSprite.Standard))
+            foreach (var b in World.GetAllBlips().Concat(World.GetAllBlips(BlipSprite.Standard)))
             {
-                if (ours.Contains(b.Handle) || result.Count == Packets.StoryState.MaxMarkers) { continue; }
-                const int coordinate = 4; // Others are attached to something
+                if (!ours.Add(b.Handle)) { continue; }
+                const int vehicle = 1, ped = 2, thing = 3, coordinate = 4;
                 var type = Function.Call<int>(Hash.GET_BLIP_INFO_ID_TYPE, b.Handle);
-                result.Add(new StoryMarker { Position = b.Position, Color = (byte)(int)b.Color, IsPoint = type == coordinate });
+                var sprite = b.Sprite;
+                var route = Function.Call<bool>(Hash.DOES_BLIP_HAVE_GPS_ROUTE, b.Handle);
+                // Everything else is a shop, an activity and so on, which the others have too
+                if (sprite != BlipSprite.Standard && !route && type != vehicle && type != ped && type != thing) { continue; }
+                if (sprite == BlipSprite.PoliceOfficer || sprite == BlipSprite.PoliceOfficer2) { continue; }
+                var id = 0;
+                if (type == vehicle || type == ped)
+                {
+                    var handle = Function.Call<int>(Hash.GET_BLIP_INFO_ID_ENTITY_INDEX, b.Handle);
+                    if (handle == Main.P.Handle) { continue; }
+                    id = (type == ped ? (SyncedEntity)EntityPool.GetPedByHandle(handle) : EntityPool.GetVehicleByHandle(handle))?.ID ?? 0;
+                }
+                result.Add(new StoryMarker
+                {
+                    Position = b.Position,
+                    Color = (byte)(int)b.Color,
+                    Sprite = (ushort)sprite,
+                    EntityID = id,
+                    Route = route,
+                    IsPoint = type == coordinate && sprite == BlipSprite.Standard,
+                });
             }
-            return result;
+            return result.OrderByDescending(x => x.Route).ThenBy(x => x.Position.DistanceTo(Main.PlayerPosition)).Take(Packets.StoryState.MaxMarkers).ToList();
         }
         #endregion
 
@@ -138,6 +164,7 @@ namespace RageCoop.Client
                     Notification.PostTicker($"~y~You're still in a mission of your own. Finish or quit it to join ~h~{_leader.Username}~h~'s story.", false);
                 }
                 ShowMarkers(new List<StoryMarker>());
+                SharedPolice.Release();
                 return;
             }
             _toldOwnMission = false;
@@ -147,12 +174,15 @@ namespace RageCoop.Client
             {
                 _lastCheck = now;
                 ScriptGlobals.DisableTriggers();
-                // The game only notices a new character while the slot is free
-                if (_state?.InMission == true && !Main.P.IsDead && !CharacterMatcher.Busy) { ScriptGlobals.HoldSlot(); }
+                // Strangers with missions ask here too, so hold it all the time. The game only notices a new character while it's free.
+                if (!Main.P.IsDead && !CharacterMatcher.Busy) { ScriptGlobals.HoldSlot(everything: _state?.InMission == true); }
                 else { ScriptGlobals.ReleaseSlot(); }
             }
             ScriptGlobals.DisableSwitchThisFrame();
+            WorldMirror.Follow();
             if (_state == null) { return; }
+            SharedPolice.Tick(_state, LeaderPosition.DistanceTo(Main.PlayerPosition));
+            ShowMarkers(_state.Markers);
 
             if (Game.IsControlJustPressed(Control.CharacterWheel) && now - _lastSwitchRequest > 5000 && !_state.InMission)
             {
@@ -210,17 +240,39 @@ namespace RageCoop.Client
                 _blips[_blips.Count - 1]?.Delete();
                 _blips.RemoveAt(_blips.Count - 1);
             }
+            while (_shown.Count > markers.Count) { _shown.RemoveAt(_shown.Count - 1); }
             for (int i = 0; i < markers.Count; i++)
             {
-                if (i == _blips.Count) { _blips.Add(null); }
-                if (_blips[i]?.Exists() != true)
+                if (i == _blips.Count) { _blips.Add(null); _shown.Add(default); }
+                var m = markers[i];
+                var ped = m.EntityID == 0 ? null : EntityPool.GetPedByID(m.EntityID);
+                // People we can see already carry a marker of their own
+                if (ped?.PedBlip?.Exists() == true && !m.Route)
                 {
-                    _blips[i] = World.CreateBlip(markers[i].Position);
-                    if (_blips[i] == null) { continue; }
-                    _blips[i].Name = "Objective";
+                    _blips[i]?.Delete();
+                    _blips[i] = null;
+                    continue;
                 }
-                _blips[i].Position = markers[i].Position;
-                _blips[i].Color = (BlipColor)markers[i].Color;
+                var isNew = _blips[i]?.Exists() != true;
+                if (isNew && (_blips[i] = World.CreateBlip(m.Position)) == null) { continue; }
+                var blip = _blips[i];
+                var before = _shown[i];
+                if (isNew || before.Sprite != m.Sprite || before.Color != m.Color)
+                {
+                    // The sprite resets the others
+                    blip.Sprite = (BlipSprite)m.Sprite;
+                    blip.Color = (BlipColor)m.Color;
+                    blip.Name = "Objective";
+                }
+                // Smoother than the leader's updates
+                var entity = (Entity)ped?.MainPed ?? (m.EntityID == 0 ? null : EntityPool.GetVehicleByID(m.EntityID)?.MainVehicle);
+                blip.Position = entity?.Exists() == true ? entity.Position : m.Position;
+                if (isNew || before.Route != m.Route || before.Sprite != m.Sprite)
+                {
+                    Function.Call(Hash.SET_BLIP_ROUTE, blip.Handle, m.Route);
+                    if (m.Route) { Function.Call(Hash.SET_BLIP_ROUTE_COLOUR, blip.Handle, (int)m.Color); }
+                }
+                _shown[i] = m;
             }
         }
         #endregion
@@ -231,13 +283,18 @@ namespace RageCoop.Client
             if (Leading || p.SenderID != _leader?.ID) { return; }
             var before = _state;
             _state = p;
-            ShowMarkers(p.Markers);
+            if (before?.InMission != p.InMission) { CrashTrail.Note(p.InMission ? "The leader is in a mission" : "The leader is not in a mission"); }
             if (before == null) { return; }
             if (!before.InMission && p.InMission) { Notification.PostTicker($"~h~{_leader.Username}~h~ started a mission.", false); }
             if (before.InMission && !p.InMission) { Notification.PostTicker("The mission is over.", false); }
             if (before.Character != p.Character && _characters.Contains((PedHash)p.Character)) { _joinOfferUntil = Environment.TickCount + JoinOfferMs; }
             // The offer only starts counting once the leader has arrived
             else if (p.Switching && _joinOfferUntil != 0) { _joinOfferUntil = Environment.TickCount + JoinOfferMs; }
+        }
+
+        public static void Receive(Packets.WorldState p)
+        {
+            if (!Leading && p.SenderID == _leader?.ID) { WorldMirror.Receive(p); }
         }
 
         public static void Receive(Packets.StoryAction p)

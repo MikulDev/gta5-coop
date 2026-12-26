@@ -18,6 +18,10 @@ namespace RageCoop.Client
         /// <summary>Looked up every time: the vehicle may arrive after the ped, or be replaced.</summary>
         internal SyncedVehicle CurrentVehicle => EntityPool.GetVehicleByID(VehicleID);
         private int _lastKillSent;
+        private int? _missingSince;
+        private bool _toldMissing;
+        /// <summary>Whether this player's shots harm others in their relationship group. Null: not set yet.</summary>
+        internal bool? HurtsFriends;
         internal VehicleSeat Seat;
         public bool IsPlayer { get => OwnerID == ID && ID != 0; }
         public Ped MainPed { get; internal set; }

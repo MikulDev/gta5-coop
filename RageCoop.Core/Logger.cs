@@ -38,7 +38,6 @@ namespace RageCoop.Core
         internal Logger(bool flushImmediately = false, bool overwrite = true)
         {
             FlushImmediately = flushImmediately;
-            if (File.Exists(LogPath) && overwrite) { File.Delete(LogPath); }
             Name = Process.GetCurrentProcess().Id.ToString();
             if (!flushImmediately)
             {
@@ -50,7 +49,7 @@ namespace RageCoop.Core
                           {
                               Thread.Sleep(100);
                           }
-                          if (File.Exists(LogPath) && overwrite) { File.Delete(LogPath); }
+                          if (overwrite) { KeepPrevious(LogPath); }
                       }
                       while (!Stopping)
                       {
@@ -62,6 +61,23 @@ namespace RageCoop.Core
                 LoggerThread.Start();
             }
         }
+        /// <summary>
+        /// Loading a save or restarting after a crash starts a new log. Keep the last few, as "name.1.log" and so on.
+        /// </summary>
+        private static void KeepPrevious(string path, int count = 5)
+        {
+            string Old(int i) => Path.ChangeExtension(path, i + Path.GetExtension(path));
+            try
+            {
+                if (!File.Exists(path)) { return; }
+                if (File.Exists(Old(count))) { File.Delete(Old(count)); }
+                for (int i = count - 1; i > 0; i--) { if (File.Exists(Old(i))) { File.Move(Old(i), Old(i + 1)); } }
+                File.Move(path, Old(1));
+            }
+            catch (IOException) { } // Still in use: append to it
+            catch (UnauthorizedAccessException) { }
+        }
+
         /// <summary>
         /// 
         /// </summary>

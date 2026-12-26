@@ -67,8 +67,10 @@ namespace RageCoop.Client
             {
                 if (!CreateCharacter())
                 {
+                    ReportMissing();
                     return;
                 }
+                _missingSince = null;
             }
 
             // Need to update state
@@ -123,6 +125,9 @@ namespace RageCoop.Client
                 }
 
                 CheckCurrentWeapon();
+
+                // Nobody but us has a reason to hide it
+                if (!Adopted && !MainPed.IsVisible && !Game.IsCutsceneActive) { MainPed.IsVisible = true; }
             }
 
             if (MainPed.IsDead)
@@ -211,6 +216,16 @@ namespace RageCoop.Client
             }
         }
 
+        /// <summary>For finding out why somebody is invisible on one screen only.</summary>
+        private void ReportMissing()
+        {
+            if (_missingSince == null) { _missingSince = Environment.TickCount; }
+            if (_toldMissing || Environment.TickCount - _missingSince.Value < 5000) { return; }
+            _toldMissing = true;
+            Main.Logger.Warning($"Ped {ID} of {Owner?.Username} can't be shown: model 0x{Model.Hash:X8}, exists: {Model.IsInCdImage}, loaded: {Model.IsLoaded}, "
+                + $"scripted: {Scripted}, waiting for twin: {WaitingSince != null}, peds here: {EntityPool.allPeds.Length}, distance: {Position.DistanceTo(Main.PlayerPosition):0}");
+        }
+
         private bool CreateCharacter()
         {
             if (!Adopted)
@@ -222,6 +237,7 @@ namespace RageCoop.Client
                 }
             }
             Adopted = false;
+            HurtsFriends = null;
             if (MainPed != null)
             {
                 if (MainPed.Exists())
@@ -576,7 +592,12 @@ namespace RageCoop.Client
         {
             if (MainPed.Weapons.Current.Hash != (WeaponHash)CurrentWeaponHash || !WeaponComponents.Compare(_lastWeaponComponents) || (Speed <= 3 && _weaponObj?.IsVisible != true))
             {
-                new WeaponAsset(CurrentWeaponHash).Request();
+                var asset = new WeaponAsset(CurrentWeaponHash);
+                if (CurrentWeaponHash != (uint)WeaponHash.Unarmed && asset.IsValid && !asset.IsLoaded)
+                {
+                    asset.Request();
+                    return; // Next time
+                }
 
                 MainPed.Weapons.RemoveAll();
                 _weaponObj = Entity.FromHandle(Function.Call<int>(Hash.CREATE_WEAPON_OBJECT, CurrentWeaponHash, -1, Position.X, Position.Y, Position.Z, true, 0, 0));
@@ -751,6 +772,8 @@ namespace RageCoop.Client
             switch (Speed)
             {
                 case 4:
+                    // Between two seats there is none for a moment
+                    if (Seat < VehicleSeat.Driver || (int)Seat >= CurrentVehicle.MainVehicle.PassengerCapacity) { return; }
                     if (MainPed.CurrentVehicle != CurrentVehicle.MainVehicle || MainPed.SeatIndex != Seat || (!MainPed.IsSittingInVehicle() && !MainPed.IsBeingJacked))
                     {
                         MainPed.SetIntoVehicle(CurrentVehicle.MainVehicle, Seat);

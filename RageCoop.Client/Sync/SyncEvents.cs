@@ -86,6 +86,7 @@ namespace RageCoop.Client
 
         private static void HandlePedKilled(Packets.PedKilled p)
         {
+            CrashTrail.Note($"Ped {p.VictimID} was killed by another player");
             EntityPool.GetPedByID(p.VictimID)?.MainPed?.Kill();
         }
         private static void HandleOwnerChanged(Packets.OwnerChanged p)
@@ -115,7 +116,7 @@ namespace RageCoop.Client
             var e = (SyncedEntity)EntityPool.GetVehicleByID(p.ID) ?? EntityPool.GetPedByID(p.ID);
             if (e != null && e.OwnerID != p.OwnerID) { return; } // It changed hands in the meantime
             WorldSync.Bury(p.ID);
-            if (e != null) { WorldSync.DropRemote(e, "Removed by owner", ownerDeleted: true); }
+            if (e != null) { WorldSync.DropRemote(e, "Removed by owner"); }
         }
         private static void HandleNozzleTransform(Packets.NozzleTransform p)
         {
@@ -279,6 +280,9 @@ namespace RageCoop.Client
                     break;
                 case PacketType.StoryState:
                     StorySync.Receive(msg.GetPacket<Packets.StoryState>());
+                    break;
+                case PacketType.WorldState:
+                    StorySync.Receive(msg.GetPacket<Packets.WorldState>());
                     break;
                 case PacketType.StoryAction:
                     StorySync.Receive(msg.GetPacket<Packets.StoryAction>());

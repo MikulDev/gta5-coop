@@ -103,6 +103,7 @@ namespace RageCoop.Client
                 {
                     p.BlipColor = b.Color;
                     p.BlipSprite = b.Sprite;
+                    p.BlipScale = 1;
 
                     if (p.BlipSprite == BlipSprite.PoliceOfficer || p.BlipSprite == BlipSprite.PoliceOfficer2)
                     {
@@ -142,14 +143,15 @@ namespace RageCoop.Client
             if (packet.Flags.HasVehFlag(VehicleDataFlags.IsDeluxoHovering)) { packet.DeluxoWingRatio = v.MainVehicle.GetDeluxoWingRatio(); }
             if (full)
             {
-                byte primaryColor = 0;
-                byte secondaryColor = 0;
+                // The game writes whole numbers here
+                int primaryColor = 0;
+                int secondaryColor = 0;
                 unsafe
                 {
-                    Function.Call<byte>(Hash.GET_VEHICLE_COLOURS, veh, &primaryColor, &secondaryColor);
+                    Function.Call(Hash.GET_VEHICLE_COLOURS, veh, &primaryColor, &secondaryColor);
                 }
                 packet.Flags |= VehicleDataFlags.IsFullSync;
-                packet.Colors = new byte[] { primaryColor, secondaryColor };
+                packet.Colors = new byte[] { (byte)primaryColor, (byte)secondaryColor };
                 packet.DamageModel = veh.GetVehicleDamageModel();
                 packet.LandingGear = veh.IsAircraft ? (byte)veh.LandingGearState : (byte)0;
                 packet.RoofState = (byte)veh.RoofState;

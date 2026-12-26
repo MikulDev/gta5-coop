@@ -18,6 +18,7 @@ namespace RageCoop.Client
         // Who may run a mission or activity right now. The game asks here before starting any.
         private const int RequestCount = 44882, SlotOwner = 44883, SlotThread = 44884, Requests = 44888, SlotType = 44921;
         private const int SlotFree = 15, SlotStoryMission = 0, SlotStoryMission2 = 2, SlotStoryMission3 = 3; // Missions differ in what else they allow
+        private const int SlotRandomEvent = 5; // Shops and games stay open, but strangers with missions wait
         private const int OurToken = 0x7F0C0099;
 
         // Story missions that are waiting for the player to come and start them
@@ -113,13 +114,21 @@ namespace RageCoop.Client
             _disabled.Clear();
         }
 
-        /// <summary>Make the game believe a story mission is running, so it starts nothing else.</summary>
-        public static void HoldSlot()
+        /// <summary>Make the game believe that something is running, so it doesn't start missions.</summary>
+        /// <param name="everything">Block shops and side activities too, as during a story mission</param>
+        public static void HoldSlot(bool everything)
         {
-            if (!Supported || Holding || Get(SlotType) != SlotFree || Get(RequestCount) != 0) { return; }
+            if (!Supported) { return; }
+            var type = everything ? SlotStoryMission : SlotRandomEvent;
+            if (Holding)
+            {
+                if (Get(SlotType) != type) { Set(SlotType, type); }
+                return;
+            }
+            if (Get(SlotType) != SlotFree || Get(RequestCount) != 0) { return; }
             Set(SlotThread, 0);
             Set(SlotOwner, OurToken);
-            Set(SlotType, SlotStoryMission);
+            Set(SlotType, type);
         }
 
         public static void ReleaseSlot()

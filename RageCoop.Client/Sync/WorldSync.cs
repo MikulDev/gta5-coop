@@ -44,7 +44,8 @@ namespace RageCoop.Client
                     var ped = EntityPool.GetPedByID(p.ID);
                     var pos = ped != null && ped.LastFullSynced > 0 ? ped.Position : p.Position;
                     if (pos == default(Vector3)) { continue; } // Not in the world yet
-                    others.Add(new PlayerView(p.ID, p.IsHost, pos));
+                    var body = ped?.MainPed?.Exists() == true ? ped.MainPed : null;
+                    others.Add(new PlayerView(p.ID, p.IsHost, pos, body == null ? default : ((Entity)body.CurrentVehicle ?? body).ForwardVector));
                 }
             }
             Others = others;
@@ -192,12 +193,14 @@ namespace RageCoop.Client
         /// <summary>
         /// The owner is gone or deleted the entity. Keep what we still need, delete the rest.
         /// </summary>
-        public static void DropRemote(SyncedEntity e, string reason, bool ownerDeleted = false)
+        public static void DropRemote(SyncedEntity e, string reason)
         {
             var v = e as SyncedVehicle;
             var p = e as SyncedPed;
             var exists = v != null ? v.MainVehicle?.Exists() == true : p.MainPed?.Exists() == true;
-            var keep = exists && ((e.Adopted && !ownerDeleted) || (v != null && Main.P.CurrentVehicle == v.MainVehicle));
+            // Deleting what one of our own scripts still uses, e.g. in a cutscene, can crash the game
+            var keep = exists && (e.Adopted || (v != null && Main.P.CurrentVehicle == v.MainVehicle));
+            CrashTrail.Note($"{(keep ? "Keep" : "Remove")} {(v != null ? "vehicle" : "ped")} {e.ID}, model 0x{e.Model.Hash:X8}: {reason}");
             if (keep)
             {
                 // The others buried the old ID, so continue with a new one.
@@ -293,6 +296,7 @@ namespace RageCoop.Client
             remote.ConfigurePuppet(keepRelationship: true);
             EntityPool.Add(remote);
             Main.Logger.Debug($"Merged ped {local.ID} into {remote.ID}");
+            CrashTrail.Note($"Merged ped {local.ID} into {remote.ID}");
         }
         #endregion
 
@@ -352,6 +356,7 @@ namespace RageCoop.Client
             remote.SetUpFixedData();
             EntityPool.Add(remote);
             Main.Logger.Debug($"Merged vehicle {local.ID} into {remote.ID}");
+            CrashTrail.Note($"Merged vehicle {local.ID} into {remote.ID}");
         }
         #endregion
 

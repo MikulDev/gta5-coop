@@ -2,6 +2,7 @@
 using GTA.Native;
 using Lidgren.Network;
 using RageCoop.Client.Scripting;
+using RageCoop.Core;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -59,6 +60,7 @@ namespace RageCoop.Client
                 VehiclesByID.Remove(v.ID);
             }
             WorldSync.Reset();
+            _worldKnown = false;
             DoorSync.Reset();
             StorySync.Reset();
             foreach (var ped in PedsByID.Values.ToArray())
@@ -326,6 +328,7 @@ namespace RageCoop.Client
             ShvdnWorkarounds.CheckProjectilePool();
             try { allProjectiles = World.GetAllProjectiles(); }
             catch (Exception) { allProjectiles = new Projectile[0]; }
+            PreventPopUps();
             vehStatesPerFrame = allVehicles.Length * 2 / (int)Game.FPS + 1;
             pedStatesPerFrame = allPeds.Length * 2 / (int)Game.FPS + 1;
 #if BENCHMARK
@@ -333,6 +336,7 @@ namespace RageCoop.Client
             Debug.TimeStamps[TimeStamp.GetAllEntities]=PerfCounter.ElapsedTicks;
 #endif
 
+            CrashTrail.Enter(CrashTrail.Stage.Projectiles);
             lock (ProjectilesLock)
             {
 
@@ -375,8 +379,10 @@ namespace RageCoop.Client
 
             lock (PedsLock) { SyncPeds(); }
             lock (VehiclesLock) { SyncVehicles(); }
+            CrashTrail.Enter(CrashTrail.Stage.Doors);
             try { DoorSync.Tick(); }
             catch (Exception ex) { LogEntityError("doors", ex); }
+            CrashTrail.Enter(CrashTrail.Stage.Story);
             try { StorySync.Tick(); }
             catch (Exception ex)
             {
@@ -385,6 +391,41 @@ namespace RageCoop.Client
             }
             Networking.Peer.FlushSendQueue();
         }
+
+        /// <summary>False until everything that was there when we connected is registered.</summary>
+        private static bool _worldKnown;
+
+        /// <summary>
+        /// The game creates traffic where its own player can't see it, which may be right in front of another one.
+        /// Take it away again before anybody gets to see it.
+        /// </summary>
+        private static void PreventPopUps()
+        {
+            if (!_worldKnown) { _worldKnown = true; return; }
+            if (WorldSync.Others.Count == 0) { return; }
+            var removed = false;
+            foreach (var v in allVehicles)
+            {
+                if (VehiclesByHandle.ContainsKey(v.Handle) || !IsTraffic(v.PopulationType) || v == Main.P.CurrentVehicle || v == Main.P.VehicleTryingToEnter
+                    || !SyncRules.WouldPopUp(v.Position, WorldSync.Others, SyncRules.PopUpVehicleDistance)) { continue; }
+                var occupants = v.Occupants;
+                if (occupants.Any(x => PedsByHandle.ContainsKey(x.Handle) || !IsTraffic(x.PopulationType))) { continue; }
+                foreach (var p in occupants) { p.Delete(); }
+                v.Delete();
+                removed = true;
+            }
+            foreach (var p in allPeds)
+            {
+                if (PedsByHandle.ContainsKey(p.Handle) || !p.Exists() || p.PopulationType != EntityPopulationType.RandomAmbient || p.IsInVehicle()
+                    || !SyncRules.WouldPopUp(p.Position, WorldSync.Others, SyncRules.PopUpPedDistance)) { continue; }
+                p.Delete();
+                removed = true;
+            }
+            if (!removed) { return; }
+            allPeds = allPeds.Where(x => x.Exists()).ToArray();
+            allVehicles = allVehicles.Where(x => x.Exists()).ToArray();
+        }
+        private static bool IsTraffic(EntityPopulationType t) => t == EntityPopulationType.RandomAmbient || t == EntityPopulationType.RandomParked;
 
         private static void SyncPeds()
         {
@@ -423,6 +464,7 @@ namespace RageCoop.Client
                 i++;
                 // Removed or merged while handling an earlier one
                 if (GetPedByID(c.ID) != c) { continue; }
+                CrashTrail.Enter(CrashTrail.Stage.Ped, c.ID, c.Model.Hash);
                 try
                 {
                     if ((c.MainPed != null) && (!c.MainPed.Exists()))
@@ -490,6 +532,7 @@ namespace RageCoop.Client
             {
                 i++;
                 if (GetVehicleByID(v.ID) != v) { continue; }
+                CrashTrail.Enter(CrashTrail.Stage.Vehicle, v.ID, v.Model.Hash);
                 try
                 {
                     if ((v.MainVehicle != null) && (!v.MainVehicle.Exists()))

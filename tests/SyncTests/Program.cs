@@ -66,10 +66,22 @@ namespace SyncTests
             StoryRules.Arrives(new Vector3(40, 0, 0), far, spot, ref tried);
             Check(!StoryRules.Arrives(spot, new Vector3(12, 0, 0), spot, ref tried) && StoryRules.Arrives(spot, far, spot, ref tried), "coming back counts again, but not if the leader is there");
             const int none = SyncRules.NoSeat;
-            Check(SyncRules.ChooseSeat(true, true, 0, 0) == 0 && SyncRules.ChooseSeat(true, true, 2, 0) == 2, "friend driving: nearest free seat");
-            Check(SyncRules.ChooseSeat(true, true, none, 0) == 0 && SyncRules.ChooseSeat(true, true, none, none) == none, "friend's motorcycle: free seat, or none when full");
-            Check(SyncRules.ChooseSeat(false, false, 2, 0) == 2 && SyncRules.ChooseSeat(false, false, -1, 0) == null, "empty car: nearest seat, driver's side as usual");
-            Check(SyncRules.ChooseSeat(false, true, 0, 0) == null && SyncRules.ChooseSeat(false, false, none, 0) == null, "carjacking and empty motorcycles as usual");
+            Check(SyncRules.ChooseSeat(true, 0) == 0 && SyncRules.ChooseSeat(true, 1) == 1 && SyncRules.ChooseSeat(true, none) == none, "friend driving: first free passenger seat, or none when full");
+            Check(SyncRules.ChooseSeat(false, 0) == null && SyncRules.ChooseSeat(false, none) == null, "nobody driving: the driver's seat as usual");
+            var north = new Vector3(0, 1, 0);
+            var trailing = new[] { new PlayerView(1, false, new Vector3(0, 0, 0), north) };
+            bool Pops(float x, float y) => SyncRules.WouldPopUp(new Vector3(x, y, 0), trailing, SyncRules.PopUpVehicleDistance);
+            Check(Pops(0, 80) && Pops(60, 80) && Pops(0, -10), "a car appearing in front of a friend, or right next to them, is prevented");
+            Check(!Pops(0, -60) && !Pops(0, 300) && !Pops(100, 5), "behind them, far away or to the side it may appear");
+            Check(SyncRules.WouldPopUp(new Vector3(0, -60, 0), new[] { new PlayerView(1, false, new Vector3(0, 0, 0)) }, 160), "if we don't know where they look, be careful");
+            Check(StoryRules.SharedWanted(2, 0, 0) == 0 && StoryRules.SharedWanted(0, 3, 0) == 3 && StoryRules.SharedWanted(1, 3, 3) == 1 && StoryRules.SharedWanted(3, 0, 3) == 0, "stars near a mission follow the leader's");
+            // The game moves on by itself: prepare -> prepared, start -> playing, end -> ended
+            int Settle(int s) => s == StoryWorld.Prepare ? StoryWorld.Prepared : s == StoryWorld.Start || s == StoryWorld.Resume ? StoryWorld.Playing : s == StoryWorld.End ? StoryWorld.Ended : s == StoryWorld.Reset ? 3 : s;
+            int Run(int state, BreakStage leader, bool touched = true) { for (int i = 0; i < 10; i++) { var n = StoryWorld.Follow(leader, state, touched); if (n == 0) { break; } state = Settle(n); } return state; }
+            Check(Run(3, BreakStage.Breaking) == StoryWorld.Playing && Run(Run(3, BreakStage.Breaking), BreakStage.Paused) == StoryWorld.Pause && Run(StoryWorld.Pause, BreakStage.Breaking) == StoryWorld.Playing, "a collapsing house collapses here too, with its pauses");
+            Check(Run(3, BreakStage.Broken) == StoryWorld.Ended && Run(3, BreakStage.Whole) == 3, "joining late shows the ruin, and nothing breaks without the leader");
+            Check(Run(StoryWorld.Ended, BreakStage.Ready) == StoryWorld.Prepared && Run(StoryWorld.Ended, BreakStage.Whole, false) == StoryWorld.Ended, "a retry resets it, but not what we broke in our own story");
+            Check(StoryWorld.MapPieces.Distinct(StringComparer.OrdinalIgnoreCase).Count() == StoryWorld.MapPieces.Length && StoryWorld.MapPieces.Length <= 255 * 8 && StoryWorld.Breakables.Length <= 255, "world lists have no duplicates and fit");
             float half = (float)Math.Sqrt(0.5);
             Check(Math.Abs(SyncRules.RotationDelta(new Quaternion(0, 0, 0, 1), new Quaternion(half, 0, 0, half)) - 90) < 0.1 && SyncRules.RotationDelta(new Quaternion(0, 0, 0, 1), new Quaternion(0, 0, 0, -1)) < 0.1, "rotation difference");
             byte[] D(byte x) => Enumerable.Repeat(x, SyncRules.DentPoints.Length).ToArray();
@@ -116,9 +128,13 @@ namespace SyncTests
             Check(reused.DamageModel.BrokenDoors == 3 && reused.BodyHealth == 5 && reused.Dents.All(x => x == 9), "vehicle damage");
             RoundTrip(Veh(3, 2, default), peer, reused);
             Check(reused.DamageModel.BrokenDoors == 0 && reused.BodyHealth == 1000 && reused.Dents.All(x => x == 0), "clean car doesn't inherit the previous car's damage");
-            var many = Enumerable.Range(0, 40).Select(x => new StoryMarker { Position = new Vector3(x, 2, 3), Color = (byte)x, IsPoint = x % 2 == 0 }).ToList();
-            var st = RoundTrip(new Packets.StoryState { SenderID = 9, InMission = true, Character = -7, Markers = many }, peer);
-            Check(st.SenderID == 9 && st.InMission && !st.Switching && st.Character == -7 && st.Markers.Count == Packets.StoryState.MaxMarkers && st.Markers[3].Color == 3 && !st.Markers[3].IsPoint && st.Markers[4].IsPoint, "story state, markers capped");
+            var many = Enumerable.Range(0, 40).Select(x => new StoryMarker { Position = new Vector3(x, 2, 3), Color = (byte)x, IsPoint = x % 2 == 0, Sprite = (ushort)(300 + x), EntityID = -x, Route = x == 5 }).ToList();
+            var st = RoundTrip(new Packets.StoryState { SenderID = 9, InMission = true, Character = -7, Wanted = 4, Markers = many }, peer);
+            Check(st.SenderID == 9 && st.InMission && !st.Switching && st.Character == -7 && st.Markers.Count == Packets.StoryState.MaxMarkers && st.Markers[3].Color == 3 && !st.Markers[3].IsPoint && st.Markers[4].IsPoint
+                && st.Wanted == 4 && st.Markers[3].Sprite == 303 && st.Markers[3].EntityID == -3 && !st.Markers[3].Route && st.Markers[5].Route, "story state, markers capped");
+            var active = StoryWorld.MapPieces.Select((x, i) => i % 3 == 0).ToArray();
+            var ws = RoundTrip(new Packets.WorldState { SenderID = 9, MapPieces = StoryWorld.Pack(active), Stages = new byte[] { 1, 5 } }, peer);
+            Check(ws.SenderID == 9 && ws.Stages.SequenceEqual(new byte[] { 1, 5 }) && active.Select((x, i) => StoryWorld.IsActive(ws.MapPieces, i) == x).All(x => x), "world state");
             var ac = RoundTrip(new Packets.StoryAction { SenderID = 1, TargetID = 2, Action = StoryActionType.WantsSwitch, Position = new Vector3(4, 5, 6) }, peer);
             Check(ac.SenderID == 1 && ac.TargetID == 2 && ac.Action == StoryActionType.WantsSwitch && ac.Position.Z == 6, "story action");
             var e = RoundTrip(new Packets.EntityRemoved { ID = 5, OwnerID = 6 }, peer);
@@ -158,13 +174,15 @@ namespace SyncTests
                 a.Send(new Packets.PedKilled { VictimID = 6000 + i }, ConnectionChannel.SyncEvents, true);
                 a.Send(new Packets.DoorSync { SenderID = 1001, ModelHash = i }, ConnectionChannel.SyncEvents, true);
                 a.Send(new Packets.StoryState { SenderID = 1001, Character = i }, ConnectionChannel.SyncEvents, true);
+                a.Send(new Packets.WorldState { SenderID = i }, ConnectionChannel.SyncEvents, true);
                 Thread.Sleep(5);
             }
-            Wait(() => b.Removed.Count == 100 && b.Killed.Count == 100 && b.Doors.Count == 100 && b.Story.Count == 100);
+            Wait(() => b.Removed.Count == 100 && b.Killed.Count == 100 && b.Doors.Count == 100 && b.Story.Count == 100 && b.World.Count == 100);
             Check(b.Removed.SequenceEqual(Enumerable.Range(5000, 100)), $"100/100 removals ({b.Removed.Count})");
             Check(b.Killed.SequenceEqual(Enumerable.Range(6000, 100)), $"100/100 kills ({b.Killed.Count})");
             Check(b.Doors.SequenceEqual(Enumerable.Range(0, 100).Select(x => (float)x)), $"100/100 door states in order ({b.Doors.Count})");
             Check(b.Story.SequenceEqual(Enumerable.Range(0, 100)), $"100/100 story states in order ({b.Story.Count})");
+            Check(b.World.SequenceEqual(Enumerable.Range(0, 100)), $"100/100 world states in order ({b.World.Count})");
             Check(a.Doors.Count == 0 && a.Removed.Count == 0, "events aren't echoed to the sender");
 
             // Both grab the same vehicles at the same moment
@@ -203,6 +221,7 @@ namespace SyncTests
         public readonly List<int> Removed = new(), Killed = new();
         public readonly List<float> Doors = new();
         public readonly List<int> Story = new();
+        public readonly List<int> World = new();
         public volatile int OwnerEvents;
 
         public FakeClient(string name, int id, int port, string version = null)
@@ -243,6 +262,7 @@ namespace SyncTests
                         case PacketType.EntityRemoved: Removed.Add(m.GetPacket<Packets.EntityRemoved>().ID); break;
                         case PacketType.PedKilled: Killed.Add(m.GetPacket<Packets.PedKilled>().VictimID); break;
                         case PacketType.DoorSync: Doors.Add(m.GetPacket<Packets.DoorSync>().ModelHash); break;
+                        case PacketType.WorldState: World.Add(m.GetPacket<Packets.WorldState>().SenderID); break;
                         case PacketType.StoryState: Story.Add(m.GetPacket<Packets.StoryState>().Character); break;
                         case PacketType.OwnerChanged: var c = m.GetPacket<Packets.OwnerChanged>(); Owner[c.ID] = c.NewOwnerID; OwnerEvents++; break;
                     }

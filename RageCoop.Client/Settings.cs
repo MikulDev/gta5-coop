@@ -49,9 +49,9 @@ namespace RageCoop.Client
         public Keys PassengerKey { get; set; } = Keys.G;
 
         /// <summary>
-        /// On a controller, the button to enter a vehicle leads to the nearest seat instead of always the driver's.
+        /// When another player is at the wheel, the button to enter a vehicle leads to a passenger seat.
         /// </summary>
-        public bool NearestSeatOnController { get; set; } = true;
+        public bool RideAlongWithFriends { get; set; } = true;
 
         /// <summary>
         /// While leading the story, let the others complete simple objectives with your character.

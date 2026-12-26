@@ -50,6 +50,7 @@ namespace RageCoop.Core
         DoorSync = 39,
         StoryState = 40,
         StoryAction = 41,
+        WorldState = 42,
 
         #endregion
 

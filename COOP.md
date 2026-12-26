@@ -31,22 +31,34 @@ An existing server is updated too: in a `RageCoopServer` folder next to this rep
 
 ## Getting into cars
 
-On a controller, the usual button (Y / Triangle) takes the nearest seat, so walk to the side you want to sit on.
-On a keyboard, `G` does that and `F` always means the driver's seat. Settings in the F9 menu.
+The first player to enter a vehicle drives. When another player is at the wheel, the usual button (Y / Triangle / `F`)
+takes the first free passenger seat, starting at the front. This can be turned off in the F9 menu.
+On a keyboard, `G` takes the nearest seat.
 
 ## Playing the story together
 
 The first player to connect leads: it's their story, and progress goes into their save.
 
-- **Missions** only start in the leader's game. While connected, the others' own story missions are turned off.
+- **Missions** only start in the leader's game, including those of strangers. The others' own missions are turned off while connected.
 - **Characters:** everybody becomes the leader's character. After the leader switches, press E / D-pad right to join them.
-- **Objectives** of the leader's mission show up on everybody's map. When a helper walks into a "go here" objective, it is
+- **The map** shows everybody the leader's objectives, targets and navigation route.
+- **The world** follows the leader's: what collapses or burns down in a mission does so for everybody. The others' own
+  world comes back when they disconnect.
+- **Police:** near the leader's mission, helpers never have more stars than the leader, and get the same when the leader does.
+- **Friendly fire** between players and allies is off during missions.
+- **Objectives:** when a helper walks into a "go here" objective, it is
   completed for the leader: their character is moved there for a moment, unless they're driving or fighting. If that didn't
   work, helpers can press E / D-pad right at the objective to try again.
   Leaders can turn this off in the F9 menu.
 - The others' saves are copied to `scripts/RageCoop/Data/SaveBackups` in the game folder, once per day.
 
 Blocking missions relies on game version 1.0.3889.0. On any other version it stays off and says so.
+
+## When something goes wrong
+
+Look in `scripts/RageCoop/Data` in the game folder. `RageCoop.Client.log` is the current log, and `RageCoop.Client.1.log` to
+`.5.log` are the ones before. After a crash, start the game again: `LastMoments-<date>.txt` then lists what the mod did last.
+(It's also written when you close the game without disconnecting.)
 
 ## Changing the mod
 

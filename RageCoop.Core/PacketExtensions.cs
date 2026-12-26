@@ -65,7 +65,7 @@ namespace RageCoop.Core
 
         internal static bool IsSyncEvent(this PacketType p)
         {
-            return (30 <= (byte)p) && ((byte)p <= 41);
+            return (30 <= (byte)p) && ((byte)p <= 42);
         }
 
         /// <summary>
@@ -82,6 +82,7 @@ namespace RageCoop.Core
                 case PacketType.DoorSync:
                 case PacketType.StoryState:
                 case PacketType.StoryAction:
+                case PacketType.WorldState:
                     return true;
                 default:
                     return false;

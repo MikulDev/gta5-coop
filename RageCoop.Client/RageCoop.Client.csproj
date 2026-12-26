@@ -47,7 +47,8 @@
     <Compile Include="Networking\Receive.cs" />
     <Compile Include="Networking\Send.cs" />
     <Compile Include="Networking\Statistics.cs" />
-    <Compile Include="NearestSeat.cs" />
+    <Compile Include="PassengerSeat.cs" />
+    <Compile Include="CrashTrail.cs" />
     <Compile Include="PlayerList.cs" />
     <Compile Include="Properties\AssemblyInfo.cs">
       <AutoGen>True</AutoGen>
@@ -78,6 +79,9 @@
     <Compile Include="Story\StorySync.cs" />
     <Compile Include="Story\CharacterMatcher.cs" />
     <Compile Include="Story\ObjectiveProxy.cs" />
+    <Compile Include="Story\WorldMirror.cs" />
+    <Compile Include="Story\SharedPolice.cs" />
+    <Compile Include="Story\Allies.cs" />
     <Compile Include="Sync\Voice.cs" />
     <Compile Include="Util\AddOnDataProvider.cs" />
     <Compile Include="Util\Memory.cs" />

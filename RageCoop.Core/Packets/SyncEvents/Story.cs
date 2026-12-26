@@ -26,6 +26,8 @@ namespace RageCoop.Core
             public bool InMission { get; set; }
             public bool Switching { get; set; }
             public int Character { get; set; }
+            /// <summary>The leader's stars.</summary>
+            public byte Wanted { get; set; }
             public List<StoryMarker> Markers { get; set; } = new List<StoryMarker>();
 
             protected override void Serialize(NetOutgoingMessage m)
@@ -33,13 +35,16 @@ namespace RageCoop.Core
                 m.Write(SenderID);
                 m.Write((byte)((InMission ? 1 : 0) | (Switching ? 2 : 0)));
                 m.Write(Character);
+                m.Write(Wanted);
                 var count = Math.Min(Markers.Count, MaxMarkers);
                 m.Write((byte)count);
                 for (int i = 0; i < count; i++)
                 {
                     m.Write(Markers[i].Position);
                     m.Write(Markers[i].Color);
-                    m.Write((byte)(Markers[i].IsPoint ? 1 : 0));
+                    m.Write(Markers[i].Sprite);
+                    m.Write(Markers[i].EntityID);
+                    m.Write((byte)((Markers[i].IsPoint ? 1 : 0) | (Markers[i].Route ? 2 : 0)));
                 }
             }
             public override void Deserialize(NetIncomingMessage m)
@@ -49,12 +54,42 @@ namespace RageCoop.Core
                 InMission = (flags & 1) != 0;
                 Switching = (flags & 2) != 0;
                 Character = m.ReadInt32();
+                Wanted = m.ReadByte();
                 Markers = new List<StoryMarker>();
                 var count = Math.Min((int)m.ReadByte(), MaxMarkers);
                 for (int i = 0; i < count; i++)
                 {
-                    Markers.Add(new StoryMarker { Position = m.ReadVector3(), Color = m.ReadByte(), IsPoint = m.ReadByte() != 0 });
+                    var marker = new StoryMarker { Position = m.ReadVector3(), Color = m.ReadByte(), Sprite = m.ReadUInt16(), EntityID = m.ReadInt32() };
+                    var kind = m.ReadByte();
+                    marker.IsPoint = (kind & 1) != 0;
+                    marker.Route = (kind & 2) != 0;
+                    Markers.Add(marker);
                 }
+            }
+        }
+
+        /// <summary>What the leader's missions did to the world. See <see cref="Core.StoryWorld"/> for the lists.</summary>
+        internal class WorldState : Packet
+        {
+            public override PacketType Type => PacketType.WorldState;
+            public int SenderID { get; set; }
+            public byte[] MapPieces { get; set; } = new byte[0];
+            /// <summary>One <see cref="BreakStage"/> per breakable.</summary>
+            public byte[] Stages { get; set; } = new byte[0];
+
+            protected override void Serialize(NetOutgoingMessage m)
+            {
+                m.Write(SenderID);
+                m.Write((byte)MapPieces.Length);
+                m.Write(MapPieces);
+                m.Write((byte)Stages.Length);
+                m.Write(Stages);
+            }
+            public override void Deserialize(NetIncomingMessage m)
+            {
+                SenderID = m.ReadInt32();
+                MapPieces = m.ReadBytes(m.ReadByte());
+                Stages = m.ReadBytes(m.ReadByte());
             }
         }
 

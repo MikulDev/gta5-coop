@@ -9,9 +9,11 @@ namespace RageCoop.Core
         public int ID;
         public bool IsHost;
         public Vector3 Position;
-        public PlayerView(int id, bool isHost, Vector3 position)
+        /// <summary>Where they're looking or driving, or zero if unknown.</summary>
+        public Vector3 Forward;
+        public PlayerView(int id, bool isHost, Vector3 position, Vector3 forward = default(Vector3))
         {
-            ID = id; IsHost = isHost; Position = position;
+            ID = id; IsHost = isHost; Position = position; Forward = forward;
         }
     }
 
@@ -85,24 +87,38 @@ namespace RageCoop.Core
             return true;
         }
 
-        public const int DriverSeat = -1;
+        /// <summary>Closer than this, a new vehicle or pedestrian is seen appearing by whoever looks that way.</summary>
+        public const float PopUpVehicleDistance = 160;
+        public const float PopUpPedDistance = 70;
+        private const float PopUpBehindDistance = 15;
+
+        /// <summary>
+        /// GTA only hides new traffic from the player whose game creates it. Whether another player would see
+        /// it appear, e.g. because they drive some way behind.
+        /// </summary>
+        public static bool WouldPopUp(Vector3 position, IEnumerable<PlayerView> others, float range)
+        {
+            foreach (var o in others)
+            {
+                var to = position - o.Position;
+                var distance = to.Length();
+                if (distance > range) { continue; }
+                if (distance < PopUpBehindDistance || o.Forward == default(Vector3)) { return true; }
+                // 70 degrees to either side: the camera can look a bit sideways
+                if (Vector3.Dot(to, o.Forward) > 0.34f * distance * o.Forward.Length()) { return true; }
+            }
+            return false;
+        }
+
         public const int NoSeat = -2;
 
         /// <summary>
-        /// Where the "enter vehicle" button should lead. Null: let the game do its usual thing.
+        /// Where the "enter vehicle" button should lead: the first player drives, the next ones ride along.
+        /// Null: let the game do its usual thing, which is the driver's seat.
         /// </summary>
-        /// <param name="nearest">Nearest usable seat with a door, or <see cref="NoSeat"/></param>
-        /// <param name="freePassenger">Any free passenger seat, or <see cref="NoSeat"/></param>
-        public static int? ChooseSeat(bool playerInside, bool anyoneInside, int nearest, int freePassenger)
-        {
-            if (playerInside)
-            {
-                // Never let the game drag a friend out. Motorcycles have no doors, so take whatever is free.
-                return nearest != NoSeat ? nearest : freePassenger;
-            }
-            // Only NPCs inside: carjacking. Nothing better to offer than the driver's seat: same.
-            return anyoneInside || nearest == NoSeat || nearest == DriverSeat ? (int?)null : nearest;
-        }
+        /// <param name="playerDrives">Another player is at the wheel or on their way there</param>
+        /// <param name="freePassenger">First free passenger seat starting at the front, or <see cref="NoSeat"/></param>
+        public static int? ChooseSeat(bool playerDrives, int freePassenger) => playerDrives ? freePassenger : (int?)null;
 
         /// <summary>Signed shortest turn from one heading to another, in degrees (-180, 180].</summary>
         public static float HeadingDelta(float from, float to)

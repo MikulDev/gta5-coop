@@ -16,6 +16,8 @@ namespace RageCoop.Core
         public const float RearmRange = 8;
         /// <summary>The leader must be around. Further away, missions tend to fail for leaving the area.</summary>
         public const float LeaderRange = 150;
+        /// <summary>This close to the leader's mission, the police treat a helper like the leader.</summary>
+        public const float SharedPoliceRange = 300;
 
         /// <summary>What a mission trigger's type says about how it starts.</summary>
         public const int TriggerAtLocation = 0, TriggerOnSwitch = 1, TriggerNever = 2;
@@ -51,12 +53,22 @@ namespace RageCoop.Core
             return true;
         }
 
+        /// <summary>
+        /// A helper's stars near the leader's mission. Never more than the leader has, as many missions turn the
+        /// police off for the leader only. New stars of the leader count for both.
+        /// </summary>
+        public static int SharedWanted(int mine, int leader, int leaderBefore)
+        {
+            return leader > leaderBefore ? leader : System.Math.Min(mine, leader);
+        }
+
         public static bool SameMarkers(IList<StoryMarker> a, IList<StoryMarker> b)
         {
             if (a.Count != b.Count) { return false; }
             for (int i = 0; i < a.Count; i++)
             {
-                if (a[i].Color != b[i].Color || a[i].IsPoint != b[i].IsPoint || a[i].Position.DistanceTo(b[i].Position) > 0.5f) { return false; }
+                if (a[i].Color != b[i].Color || a[i].IsPoint != b[i].IsPoint || a[i].Sprite != b[i].Sprite || a[i].EntityID != b[i].EntityID || a[i].Route != b[i].Route
+                    || a[i].Position.DistanceTo(b[i].Position) > 0.5f) { return false; }
             }
             return true;
         }
@@ -66,6 +78,11 @@ namespace RageCoop.Core
     {
         public Vector3 Position;
         public byte Color;
+        public ushort Sprite;
+        /// <summary>The synced person or vehicle it belongs to, or 0.</summary>
+        public int EntityID;
+        /// <summary>The leader's navigation leads there.</summary>
+        public bool Route;
         /// <summary>A place to go to, as opposed to a person or vehicle.</summary>
         public bool IsPoint;
     }

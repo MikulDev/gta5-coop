@@ -68,6 +68,7 @@ namespace RageCoop.Client
                 LogLevel=Settings.LogLevel,
 #endif
             };
+            CrashTrail.Open(Settings.DataDirectory);
             Resources = new Scripting.Resources();
             if (Game.Version < GameVersion.v1_0_1290_1_Steam)
             {
@@ -135,7 +136,8 @@ namespace RageCoop.Client
             {
                 Game.TimeScale = 1;
             }
-            try { NearestSeat.Tick(); }
+            CrashTrail.Enter(CrashTrail.Stage.Seat);
+            try { PassengerSeat.Tick(); }
             catch (Exception ex) { ShvdnWorkarounds.LogOnce("seat:" + ex.GetType().Name, "Choosing a seat threw: " + ex); }
             try
             {
@@ -146,6 +148,8 @@ namespace RageCoop.Client
                 // Log each distinct sync error once; these used to be swallowed in release builds.
                 ShvdnWorkarounds.LogOnce("dosync:" + ex.GetType().Name + ex.Message, "EntityPool.DoSync threw: " + ex);
             }
+
+            CrashTrail.Enter(CrashTrail.Stage.Done);
 
             if (Networking.ShowNetworkInfo)
             {
@@ -312,21 +316,27 @@ namespace RageCoop.Client
                 Function.Call(Hash.SET_ENABLE_VEHICLE_SLIPSTREAMING, true);
                 CoopMenu.ConnectedMenuSetting();
                 MainChat.Init();
-                GTA.UI.Notification.PostTicker("~g~Connected!", false);
+                GTA.UI.Notification.PostTicker($"~g~Connected!~s~ Mod version {typeof(Main).Assembly.GetName().Version}", false);
             });
 
-            Logger.Info(">> Connected <<");
+            CrashTrail.Start();
+            Logger.Info(">> Connected << version " + typeof(Main).Assembly.GetName().Version);
         }
         public static void Disconnected(string reason)
         {
 
 
+            CrashTrail.Stop();
             Logger.Info($">> Disconnected << reason: {reason}");
             if (reason == "Abort")
             {
                 // Nothing queued runs anymore
                 ScriptGlobals.ReleaseSlot();
                 ScriptGlobals.EnableTriggers();
+                SharedPolice.Release();
+                // Tell the server, or it keeps our name taken after loading a save
+                Networking.Peer?.Shutdown("Bye");
+                System.Threading.Thread.Sleep(100);
             }
             QueueAction(() =>
             {
