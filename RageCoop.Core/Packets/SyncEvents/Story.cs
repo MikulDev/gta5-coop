@@ -76,6 +76,12 @@ namespace RageCoop.Core
             public byte[] MapPieces { get; set; } = new byte[0];
             /// <summary>One <see cref="BreakStage"/> per breakable.</summary>
             public byte[] Stages { get; set; } = new byte[0];
+            /// <summary>Which of <see cref="StoryBuildings.Doors"/> aren't locked.</summary>
+            public byte[] OpenDoors { get; set; } = new byte[0];
+            /// <summary>One <see cref="InteriorState"/> per interior.</summary>
+            public byte[] Interiors { get; set; } = new byte[0];
+            /// <summary>One <see cref="SetState"/> per set of all <see cref="StoryBuildings.Furnished"/>, in order.</summary>
+            public byte[] Sets { get; set; } = new byte[0];
 
             protected override void Serialize(NetOutgoingMessage m)
             {
@@ -84,12 +90,16 @@ namespace RageCoop.Core
                 m.Write(MapPieces);
                 m.Write((byte)Stages.Length);
                 m.Write(Stages);
+                foreach (var list in new[] { OpenDoors, Interiors, Sets }) { m.Write((byte)list.Length); m.Write(list); }
             }
             public override void Deserialize(NetIncomingMessage m)
             {
                 SenderID = m.ReadInt32();
                 MapPieces = m.ReadBytes(m.ReadByte());
                 Stages = m.ReadBytes(m.ReadByte());
+                OpenDoors = m.ReadBytes(m.ReadByte());
+                Interiors = m.ReadBytes(m.ReadByte());
+                Sets = m.ReadBytes(m.ReadByte());
             }
         }
 

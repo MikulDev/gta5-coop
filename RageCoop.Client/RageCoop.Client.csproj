@@ -48,6 +48,7 @@
     <Compile Include="Networking\Send.cs" />
     <Compile Include="Networking\Statistics.cs" />
     <Compile Include="PassengerSeat.cs" />
+    <Compile Include="Riding.cs" />
     <Compile Include="CrashTrail.cs" />
     <Compile Include="PlayerList.cs" />
     <Compile Include="Properties\AssemblyInfo.cs">
@@ -82,6 +83,9 @@
     <Compile Include="Story\WorldMirror.cs" />
     <Compile Include="Story\SharedPolice.cs" />
     <Compile Include="Story\Allies.cs" />
+    <Compile Include="Story\Buildings.cs" />
+    <Compile Include="Story\MapView.cs" />
+    <Compile Include="Sync\Attachments.cs" />
     <Compile Include="Sync\Voice.cs" />
     <Compile Include="Util\AddOnDataProvider.cs" />
     <Compile Include="Util\Memory.cs" />

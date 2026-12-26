@@ -101,34 +101,79 @@ namespace RageCoop.Client
     /// <summary>Moves the player far away without dropping them through a world that isn't loaded.</summary>
     internal static class Teleport
     {
-        public static void To(Vector3 position)
+        /// <summary>Longest wait for the other player's vehicle to show up here, including the loading.</summary>
+        private const int VehicleMs = 12000;
+        public static bool Busy { get; private set; }
+
+        /// <summary>Go to another player, into their vehicle if they're in one.</summary>
+        public static void To(SyncedPed target)
         {
+            if (Busy) { return; }
+            Busy = true;
+            var id = target.ID;
+            var position = target.Position;
             var started = Environment.TickCount;
             var moved = false;
             Screen.FadeOut(300);
             Main.QueueAction(() =>
             {
                 var ped = Game.Player.Character;
-                var waited = Environment.TickCount - started;
-                if (!moved)
+                try
                 {
-                    if (!Screen.IsFadedOut && waited < 1000) { return false; }
-                    moved = true;
-                    Function.Call(Hash.CLEAR_PED_TASKS_IMMEDIATELY, ped.Handle);
-                    ped.IsPositionFrozen = true;
+                    var waited = Environment.TickCount - started;
+                    if (!moved)
+                    {
+                        if (!Screen.IsFadedOut && waited < 1000) { return false; }
+                        if (!Game.Player.CanControlCharacter || ped.IsDead) { Finish(ped); return true; }
+                        moved = true;
+                        Riding.Stop();
+                        Function.Call(Hash.CLEAR_PED_TASKS_IMMEDIATELY, ped.Handle);
+                        ped.IsPositionFrozen = true;
+                        ped.IsCollisionEnabled = false; // They may be driving right through this place
+                    }
+                    // They keep moving while the world loads around us
+                    var other = EntityPool.GetPedByID(id);
+                    if (other != null) { position = other.Position; }
                     ped.PositionNoOffset = position + new Vector3(0, 0, 1);
-                    return false;
+                    Function.Call(Hash.REQUEST_COLLISION_AT_COORD, position.X, position.Y, position.Z);
+                    if (!Function.Call<bool>(Hash.HAS_COLLISION_LOADED_AROUND_ENTITY, ped.Handle) && waited < 10000) { return false; }
+
+                    if (other?.Speed == 4) // Sitting in a vehicle
+                    {
+                        var vehicle = other.CurrentVehicle?.MainVehicle;
+                        if (vehicle?.Exists() == true && !vehicle.IsDead)
+                        {
+                            Finish(ped);
+                            var seat = Riding.FreeSeat(vehicle);
+                            if (seat != RageCoop.Core.SyncRules.NoSeat) { ped.SetIntoVehicle(vehicle, (VehicleSeat)seat); }
+                            else { Riding.Share(vehicle); }
+                            return true;
+                        }
+                        if (waited < VehicleMs) { return false; }
+                    }
+                    var safe = World.GetSafeCoordForPed(position, false, 16);
+                    // Not found, or on another floor
+                    if (safe == default(Vector3) || safe.DistanceTo(position) > 15) { safe = position + new Vector3(1, 1, 0); }
+                    ped.Position = safe;
+                    Finish(ped);
+                    return true;
                 }
-                Function.Call(Hash.REQUEST_COLLISION_AT_COORD, position.X, position.Y, position.Z);
-                if (!Function.Call<bool>(Hash.HAS_COLLISION_LOADED_AROUND_ENTITY, ped.Handle) && waited < 10000) { return false; }
-                var safe = World.GetSafeCoordForPed(position, false, 16);
-                // Not found, or on another floor
-                if (safe == default(Vector3) || safe.DistanceTo(position) > 15) { safe = position + new Vector3(1, 1, 0); }
-                ped.Position = safe;
-                ped.IsPositionFrozen = false;
-                Screen.FadeIn(500);
-                return true;
+                catch (Exception ex)
+                {
+                    // Never leave the player frozen in front of a black screen
+                    Main.Logger.Error("Teleporting to another player failed", ex);
+                    Finish(ped);
+                    return true;
+                }
             });
+        }
+
+        private static void Finish(Ped ped)
+        {
+            Busy = false;
+            ped.IsCollisionEnabled = true;
+            ped.IsPositionFrozen = false;
+            Screen.FadeIn(500);
         }
     }
 }

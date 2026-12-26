@@ -32,6 +32,8 @@ namespace RageCoop.Client
         internal string LicensePlate { get; set; }
         internal int Livery { get; set; } = -1;
         internal VehicleDataFlags Flags { get; set; }
+        internal Attachment Attachment { get; set; }
+        internal bool IsAttached => Flags.HasVehFlag(VehicleDataFlags.IsAttached);
 
         #endregion
 

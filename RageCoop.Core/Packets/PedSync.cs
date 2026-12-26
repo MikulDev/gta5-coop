@@ -37,6 +37,8 @@ namespace RageCoop.Core
 
             public byte Speed { get; set; }
 
+            public Attachment Attachment { get; set; }
+
             public Vector3 AimCoords { get; set; }
 
 
@@ -94,6 +96,7 @@ namespace RageCoop.Core
                 }
 
                 m.Write(Heading);
+                if (Flags.HasPedFlag(PedDataFlags.IsAttached)) { Attachment.Write(m); }
 
                 if (Flags.HasPedFlag(PedDataFlags.IsFullSync))
                 {
@@ -170,6 +173,7 @@ namespace RageCoop.Core
                 }
 
                 Heading = m.ReadFloat();
+                if (Flags.HasPedFlag(PedDataFlags.IsAttached)) { Attachment = Attachment.Read(m); }
 
                 if (Flags.HasPedFlag(PedDataFlags.IsFullSync))
                 {

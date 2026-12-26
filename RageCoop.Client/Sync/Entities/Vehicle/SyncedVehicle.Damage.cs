@@ -20,6 +20,10 @@ namespace RageCoop.Client
         private byte[] _shownDents;
         private int _dentTries;
         private const int MaxDentTries = 10;
+        /// <summary>How often we started over because the copy looked worse than the original.</summary>
+        private int _dentRestarts;
+        private const int MaxDentRestarts = 3;
+        private float _dentForce = 1;
 
         internal void SetProtected(bool on)
         {
@@ -64,7 +68,7 @@ namespace RageCoop.Client
             {
                 MainVehicle.Repair();
                 _shownDents = new byte[Dents.Length];
-                _dentTries = 0;
+                _dentTries = _dentRestarts = 0;
             }
             else if (!Dents.SequenceEqual(_shownDents)) { _dentTries = 0; }
 
@@ -86,17 +90,27 @@ namespace RageCoop.Client
         /// </summary>
         private void ApplyDents()
         {
-            if (_dentTries >= MaxDentTries || Dents.All(x => x == 0)) { return; }
-            _dentTries++;
             var offsets = DentOffsets();
             var current = MeasureDents();
+            if (_dentRestarts < MaxDentRestarts && SyncRules.IsOverdone(current, Dents))
+            {
+                // Dents can't be taken back one by one
+                _dentRestarts++;
+                _dentTries = 0;
+                _dentForce /= 3;
+                MainVehicle.Repair();
+                MainVehicle.SetDamageModel(DamageModel);
+                current = MeasureDents();
+            }
+            if (_dentTries >= MaxDentTries || Dents.All(x => x == 0)) { return; }
+            _dentTries++;
             var missing = Enumerable.Range(0, Dents.Length).Where(i => Dents[i] - current[i] > 10).ToArray();
             if (missing.Length == 0) { _dentTries = MaxDentTries; return; }
             SetProtected(false);
             foreach (var i in missing)
             {
                 var o = offsets[i];
-                var damage = Math.Min(200f, (Dents[i] - current[i]) * SyncRules.DentUnit * 200f);
+                var damage = Math.Min(200f, (Dents[i] - current[i]) * SyncRules.DentUnit * 200f) * _dentForce;
                 Function.Call(Hash.SET_VEHICLE_DAMAGE, MainVehicle.Handle, o.X, o.Y, o.Z, damage, 1000f, true);
             }
             SetProtected(true);

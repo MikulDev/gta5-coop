@@ -33,16 +33,15 @@ namespace RageCoop.Client
                 p.HurtsFriends = !mission;
                 Function.Call(Hash.SET_CAN_ATTACK_FRIENDLY, p.MainPed.Handle, !mission, false);
             }
-            if (!mission) { return; }
 
             SyncedPed[] all;
             lock (EntityPool.PedsLock) { all = EntityPool.PedsByID.Values.ToArray(); } // Also changed by the network thread
             foreach (var c in all)
             {
-                if (!c.IsLocal || !c.Scripted || c.IsPlayer) { continue; }
                 var ped = c.MainPed;
+                c.OnOurSide = mission && c.IsLocal && c.Scripted && !c.IsPlayer && ped?.Exists() == true && !ped.IsDead && IsAlly(ped, ourGroup);
                 // Drivers would stop driving
-                if (ped?.Exists() != true || ped.IsDead || ped.IsInVehicle() || !IsAlly(ped, ourGroup)) { continue; }
+                if (!c.OnOurSide || ped.IsInVehicle()) { continue; }
                 if (!players.Any(x => InCombat(ped, x.MainPed)) || InCombat(ped, Main.P)) { continue; }
                 CrashTrail.Note($"Ally {c.ID} turned on another player, sent back to fight enemies");
                 Function.Call(Hash.TASK_COMBAT_HATED_TARGETS_AROUND_PED, ped.Handle, 100f, 0);

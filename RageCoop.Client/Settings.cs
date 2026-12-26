@@ -54,6 +54,11 @@ namespace RageCoop.Client
         public bool RideAlongWithFriends { get; set; } = true;
 
         /// <summary>
+        /// Let passengers stand up with the horn button to use any weapon.
+        /// </summary>
+        public bool StandUpInVehicles { get; set; } = true;
+
+        /// <summary>
         /// While leading the story, let the others complete simple objectives with your character.
         /// </summary>
         public bool HelpersCompleteObjectives { get; set; } = true;

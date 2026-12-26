@@ -91,7 +91,7 @@ namespace RageCoop.Client
             get
             {
                 var p = Main.P;
-                return !p.IsDead && !p.IsInVehicle() && !p.IsGettingIntoVehicle && !p.IsInCombat && !p.IsShooting && !p.IsAiming && !p.IsReloading && !p.IsInCover
+                return !p.IsDead && !Riding.Active && !p.IsInVehicle() && !p.IsGettingIntoVehicle && !p.IsInCombat && !p.IsShooting && !p.IsAiming && !p.IsReloading && !p.IsInCover
                     && !p.IsRagdoll && !p.IsFalling && !p.IsInAir && !p.IsClimbing && !p.IsSwimming && Game.Player.CanControlCharacter
                     && !Game.IsCutsceneActive && !StorySync.IsSwitching && World.RenderingCamera?.Exists() != true && !Screen.IsFadedOut && !Screen.IsFadingOut;
             }

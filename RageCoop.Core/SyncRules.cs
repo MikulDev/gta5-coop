@@ -110,15 +110,42 @@ namespace RageCoop.Core
             return false;
         }
 
+        /// <summary>
+        /// How fast (m/s) to push another player's vehicle towards where it should be. Gentle and limited: pushing
+        /// harder shoots it through walls and other cars.
+        /// </summary>
+        public static float CorrectionSpeed(float distance, float speed)
+        {
+            return speed < 0.1f ? Math.Min(distance * 5, 10) : Math.Min(distance * 2, 4 + speed * 0.3f);
+        }
+
+        /// <summary>Pushing doesn't help, e.g. because it's stuck behind something. Put it where it belongs.</summary>
+        /// <param name="offMs">How long it has been <see cref="IsOffTrack"/></param>
+        public static bool ShouldSnap(float distance, float speed, int offMs) => distance > 10 || (IsOffTrack(distance, speed) && offMs > 800);
+        public static bool IsOffTrack(float distance, float speed) => distance > 1.5f + speed * 0.15f;
+
+        /// <summary>
+        /// Where somebody without a seat of their own goes, in the vehicle's space. The game measures people from the
+        /// hip, so standing in a closed car puts the upper body through the roof.
+        /// </summary>
+        /// <param name="top">Height of the vehicle's highest point</param>
+        public static Vector3 RideSpot(Vector3 seat, float top, bool aircraft, bool standing)
+        {
+            if (!standing) { return seat; }
+            // Nobody wants to stand in the rotor: on the skid instead
+            if (aircraft) { return new Vector3(seat.X + (seat.X < 0 ? -0.7f : 0.7f), seat.Y, seat.Z + 0.6f); }
+            return new Vector3(seat.X, seat.Y, Math.Max(top, seat.Z + 0.5f));
+        }
+
         public const int NoSeat = -2;
 
         /// <summary>
         /// Where the "enter vehicle" button should lead: the first player drives, the next ones ride along.
         /// Null: let the game do its usual thing, which is the driver's seat.
         /// </summary>
-        /// <param name="playerDrives">Another player is at the wheel or on their way there</param>
+        /// <param name="friendDrives">Another player or a mission ally is at the wheel or on their way there</param>
         /// <param name="freePassenger">First free passenger seat starting at the front, or <see cref="NoSeat"/></param>
-        public static int? ChooseSeat(bool playerDrives, int freePassenger) => playerDrives ? freePassenger : (int?)null;
+        public static int? ChooseSeat(bool friendDrives, int freePassenger) => friendDrives ? freePassenger : (int?)null;
 
         /// <summary>Signed shortest turn from one heading to another, in degrees (-180, 180].</summary>
         public static float HeadingDelta(float from, float to)
@@ -136,6 +163,32 @@ namespace RageCoop.Core
             return (float)(2 * Math.Acos(Math.Min(1.0, dot)) * 180 / Math.PI);
         }
 
+        /// <summary>A rotation as seen from the parent's point of view.</summary>
+        public static Quaternion RelativeRotation(Quaternion parent, Quaternion child)
+        {
+            // Written out, because libraries disagree about the order of multiplication
+            float x = -parent.X, y = -parent.Y, z = -parent.Z, w = parent.W;
+            return new Quaternion(
+                w * child.X + x * child.W + y * child.Z - z * child.Y,
+                w * child.Y - x * child.Z + y * child.W + z * child.X,
+                w * child.Z + x * child.Y - y * child.X + z * child.W,
+                w * child.W - x * child.X - y * child.Y - z * child.Z);
+        }
+
+        /// <summary>Pitch, roll and yaw in degrees, the way the game applies them by default (rotation order 2).</summary>
+        public static Vector3 ToGameAngles(Quaternion q)
+        {
+            const double deg = 180 / Math.PI;
+            double x = q.X, y = q.Y, z = q.Z, w = q.W;
+            var forward = new { X = 2 * (x * y - z * w), Y = 1 - 2 * (x * x + z * z), Z = 2 * (y * z + x * w) };
+            var rightZ = 2 * (x * z - y * w);
+            var upZ = 1 - 2 * (x * x + y * y);
+            return new Vector3(
+                (float)(Math.Asin(Math.Max(-1, Math.Min(1, forward.Z))) * deg),
+                (float)(Math.Atan2(-rightZ, upZ) * deg),
+                (float)(Math.Atan2(-forward.X, forward.Y) * deg));
+        }
+
         /// <summary>Where dents are measured, as a share of the vehicle's half size.</summary>
         public static readonly Vector3[] DentPoints =
         {
@@ -147,6 +200,13 @@ namespace RageCoop.Core
             new Vector3(0, 0.6f, 1), new Vector3(0, 0, 1), new Vector3(0, -0.6f, 1)
         };
         public const float DentUnit = 0.004f;
+        /// <summary>Far more dented than it should be, which looks like a crushed can.</summary>
+        public static bool IsOverdone(byte[] shown, byte[] wanted)
+        {
+            for (int i = 0; i < Math.Min(shown.Length, wanted.Length); i++) { if (shown[i] > wanted[i] + 25 + wanted[i] / 2) { return true; } }
+            return false;
+        }
+
         public static byte EncodeDent(float metres) => (byte)Math.Max(0, Math.Min(255, Math.Round(metres / DentUnit)));
 
         /// <summary>

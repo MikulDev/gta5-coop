@@ -108,6 +108,29 @@ namespace RageCoop.Client
         internal Vector3 Velocity { get; set; }
         public Stopwatch LastSyncedStopWatch = new Stopwatch();
         internal abstract void Update();
+
+        #region FIXED TO SOMETHING
+        private bool _holding;
+        private Vector3 _heldAt, _heldAngles;
+        /// <summary>Fix our copy to another entity, so that the two don't push each other around.</summary>
+        protected void Hold(Entity e, Entity parent, Vector3 offset, Vector3 angles)
+        {
+            if (_holding && e.IsAttachedTo(parent) && offset.DistanceTo(_heldAt) < 0.02f && angles.DistanceTo(_heldAngles) < 1) { return; }
+            _holding = true;
+            _heldAt = offset;
+            _heldAngles = angles;
+            Attachments.Attach(e, parent, offset, angles, false);
+        }
+        /// <returns>True if it was fixed to something until now</returns>
+        internal bool LetGo(Entity e)
+        {
+            if (!_holding) { return false; }
+            _holding = false;
+            Attachments.Detach(e);
+            return true;
+        }
+        #endregion
+
         internal void PauseUpdate(ulong frames)
         {
             LastUpdated = Main.Ticked + frames;

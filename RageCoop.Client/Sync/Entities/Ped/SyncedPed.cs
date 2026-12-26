@@ -24,10 +24,11 @@ namespace RageCoop.Client
         {
             ID = EntityPool.RequestNewID();
             p.CanWrithe = false;
-            p.IsOnlyDamagedByPlayer = false;
             MainPed = p;
             OwnerID = Main.LocalPlayerID;
             Scripted = p.PopulationType == EntityPopulationType.Mission;
+            // Missions protect their characters from accidents this way
+            if (!Scripted) { p.IsOnlyDamagedByPlayer = false; }
             FirstPosition = p.Position;
             SendFullNextFrame = true;
 
@@ -126,8 +127,10 @@ namespace RageCoop.Client
 
                 CheckCurrentWeapon();
 
-                // Nobody but us has a reason to hide it
-                if (!Adopted && !MainPed.IsVisible && !Game.IsCutsceneActive) { MainPed.IsVisible = true; }
+                var visible = IsPlayer || !IsHidden;
+                if (MainPed.IsVisible != visible && !Game.IsCutsceneActive) { MainPed.IsVisible = visible; }
+                if (visible) { Attachments.EnsureRoom(MainPed); }
+                ShowSide();
             }
 
             if (MainPed.IsDead)
@@ -137,6 +140,13 @@ namespace RageCoop.Client
                     if (IsPlayer)
                     {
                         MainPed.Resurrect();
+                    }
+                    else if (!StoryRules.CountsAsKill(IsAlly, KilledByUs()))
+                    {
+                        // An accident that only happened here
+                        CrashTrail.Note($"Ped {ID} died here only, revived");
+                        MainPed.Resurrect();
+                        ConfigurePuppet(Adopted);
                     }
                     else
                     {
@@ -163,6 +173,9 @@ namespace RageCoop.Client
 
             if (!IsPlayer && Health <= 0 && !MainPed.IsDead)
             {
+                LetGo(MainPed);
+                MainPed.IsInvincible = false;
+                _shownAlly = null;
                 MainPed.Kill();
                 return;
             }
@@ -174,7 +187,16 @@ namespace RageCoop.Client
             else
             {
                 if (MainPed.IsInVehicle()) { MainPed.Task.LeaveVehicle(LeaveVehicleFlags.WarpOut); return; }
-                DisplayOnFoot();
+                var parent = IsAttached && !IsRagdoll && !MainPed.IsDead ? Attachments.FindParent(Attachment.ParentID) : null;
+                if (parent != null && parent != MainPed && !parent.IsAttachedTo(MainPed))
+                {
+                    DisplayHeld(parent, Attachment.Offset, SyncRules.ToGameAngles(Attachment.Rotation), IsSharingSeat);
+                }
+                else
+                {
+                    StopHolding();
+                    DisplayOnFoot();
+                }
             }
 
             if (IsSpeaking)
@@ -284,6 +306,23 @@ namespace RageCoop.Client
             return true;
         }
 
+        /// <summary>Whether we are the reason why our copy of somebody else's character died.</summary>
+        private bool KilledByUs()
+        {
+            var killer = MainPed.Killer;
+            if (killer == null) { return MainPed.HasBeenDamagedBy(Main.P); }
+            return killer == Main.P || killer == Main.P.CurrentVehicle || (killer == Main.P.LastVehicle && ((Vehicle)killer).Driver == null);
+        }
+
+        /// <summary>Allies are only ever harmed in their owner's game. Here they'd die from things that didn't happen there.</summary>
+        private void ShowSide()
+        {
+            if (IsPlayer || _shownAlly == IsAlly) { return; }
+            _shownAlly = IsAlly;
+            MainPed.IsInvincible = IsAlly || IsInvincible;
+            MainPed.CanBeDraggedOutOfVehicle = !IsAlly;
+        }
+
         /// <summary>
         /// Stop the ped from acting on its own; the owner's updates move it from now on.
         /// </summary>
@@ -292,7 +331,9 @@ namespace RageCoop.Client
             MainPed.BlockPermanentEvents = true;
             MainPed.CanWrithe = false;
             MainPed.CanBeDraggedOutOfVehicle = true;
-            MainPed.IsOnlyDamagedByPlayer = false;
+            // What others do to an NPC, its owner reports. Players are invincible here anyway.
+            MainPed.IsOnlyDamagedByPlayer = !IsPlayer;
+            _shownAlly = null;
             if (IsPlayer)
             {
                 // Same group as us, so whoever attacks us (mission enemies, gangs) attacks them too
@@ -329,6 +370,11 @@ namespace RageCoop.Client
         /// </summary>
         internal void ReleasePuppet()
         {
+            StopHolding();
+            MainPed.IsOnlyDamagedByPlayer = IsAlly;
+            MainPed.CanBeDraggedOutOfVehicle = true;
+            if (_shownAlly == true) { MainPed.IsInvincible = IsInvincible; }
+            _shownAlly = null;
             MainPed.BlockPermanentEvents = false;
             Function.Call(Hash.SET_PED_GET_OUT_UPSIDE_DOWN_VEHICLE, MainPed.Handle, true);
             Function.Call(Hash.SET_PED_CAN_EVASIVE_DIVE, MainPed.Handle, true);
@@ -766,9 +812,56 @@ namespace RageCoop.Client
             }
         }
 
+        /// <summary>Fixed to a vehicle or person instead of moving on its own.</summary>
+        private void DisplayHeld(Entity parent, Vector3 offset, Vector3 angles, bool sitting)
+        {
+            Hold(MainPed, parent, offset, angles);
+            if (sitting != _sitting && !sitting) { Riding.StopSitting(MainPed); }
+            _sitting = sitting;
+            if (sitting) { Riding.Sit(MainPed); return; }
+            if (IsReloading)
+            {
+                if (!MainPed.IsTaskActive(TaskType.CTaskReloadGun)) { MainPed.Task.ReloadWeapon(); }
+            }
+            else if (IsAiming)
+            {
+                MainPed.Task.AimGunAtPosition(AimCoords, 1000);
+                _aimedHeld = true;
+            }
+            else if (_aimedHeld)
+            {
+                MainPed.Task.ClearAll();
+                _aimedHeld = false;
+            }
+        }
+        private bool _sitting, _aimedHeld;
+
+        private void StopHolding()
+        {
+            if (_sitting) { Riding.StopSitting(MainPed); }
+            _sitting = _aimedHeld = false;
+            LetGo(MainPed);
+        }
+
+        /// <summary>Somebody on our side is in the seat this one is said to be in. They mustn't throw each other out.</summary>
+        private bool SeatTakenByFriend()
+        {
+            var other = CurrentVehicle.MainVehicle.GetPedOnSeat(Seat);
+            if (other == null || other == MainPed || !other.Exists() || other.IsDead) { return false; }
+            return other == Main.P || EntityPool.GetPedByHandle(other.Handle)?.IsFriend == true;
+        }
+
         private void DisplayInVehicle()
         {
-            if (CurrentVehicle?.MainVehicle == null) { return; }
+            if (CurrentVehicle?.MainVehicle?.Exists() != true) { return; }
+            var shared = Speed == 4 && Seat >= VehicleSeat.Driver && (int)Seat < CurrentVehicle.MainVehicle.PassengerCapacity && !MainPed.IsDead && SeatTakenByFriend();
+            if (shared)
+            {
+                if (MainPed.IsInVehicle()) { MainPed.Task.LeaveVehicle(LeaveVehicleFlags.WarpOut); return; }
+                DisplayHeld(CurrentVehicle.MainVehicle, Riding.SeatSpot(CurrentVehicle.MainVehicle, (int)Seat), Vector3.Zero, true);
+                return;
+            }
+            StopHolding();
             switch (Speed)
             {
                 case 4:
@@ -808,6 +901,7 @@ namespace RageCoop.Client
                     }
                     break;
                 case 5:
+                    if (SeatTakenByFriend()) { break; }
                     if (MainPed.VehicleTryingToEnter != CurrentVehicle.MainVehicle || MainPed.GetSeatTryingToEnter() != Seat)
                     {
                         MainPed.Task.EnterVehicle(CurrentVehicle.MainVehicle, Seat, -1, 5, EnterVehicleFlags.JackAnyone);

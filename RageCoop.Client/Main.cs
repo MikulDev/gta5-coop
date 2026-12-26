@@ -137,7 +137,11 @@ namespace RageCoop.Client
                 Game.TimeScale = 1;
             }
             CrashTrail.Enter(CrashTrail.Stage.Seat);
-            try { PassengerSeat.Tick(); }
+            try
+            {
+                Riding.Tick();
+                if (!Riding.Active) { PassengerSeat.Tick(); }
+            }
             catch (Exception ex) { ShvdnWorkarounds.LogOnce("seat:" + ex.GetType().Name, "Choosing a seat threw: " + ex); }
             try
             {
@@ -264,7 +268,8 @@ namespace RageCoop.Client
             {
                 var P = Game.Player.Character;
 
-                if (!P.IsInVehicle())
+                if (Riding.Active) { Riding.GetOff(P); }
+                else if (!P.IsInVehicle())
                 {
                     if (P.IsTaskActive(TaskType.CTaskEnterVehicle))
                     {
@@ -289,6 +294,7 @@ namespace RageCoop.Client
                                         break;
                                     }
                                 }
+                                if (p != null && !p.IsDead && PassengerSeat.FriendDrives(V)) { PassengerSeat.Board(P, V); return; }
                             }
                             P.Task.EnterVehicle(V, seat, -1, 5, EnterVehicleFlags.None);
                         }
@@ -331,6 +337,7 @@ namespace RageCoop.Client
             if (reason == "Abort")
             {
                 // Nothing queued runs anymore
+                Riding.Stop();
                 ScriptGlobals.ReleaseSlot();
                 ScriptGlobals.EnableTriggers();
                 SharedPolice.Release();

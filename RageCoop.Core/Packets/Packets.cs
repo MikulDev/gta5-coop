@@ -1,4 +1,5 @@
-﻿using Lidgren.Network;
+﻿using GTA.Math;
+using Lidgren.Network;
 using System;
 
 namespace RageCoop.Core
@@ -95,6 +96,14 @@ namespace RageCoop.Core
         IsFullSync = 1 << 15,
         /// <summary>Spawned by a script (mission, shop...), not ambient population.</summary>
         IsScripted = 1 << 16,
+        /// <summary>Fixed to a vehicle or person, e.g. in the back of a van without a seat.</summary>
+        IsAttached = 1 << 17,
+        /// <summary>A mission character on the leader's side.</summary>
+        IsAlly = 1 << 18,
+        /// <summary>Invisible in its owner's game.</summary>
+        IsHidden = 1 << 19,
+        /// <summary>A player who shares somebody's seat, sitting.</summary>
+        IsSharingSeat = 1 << 20,
     }
 
     internal enum ProjectileDataFlags : byte
@@ -127,6 +136,20 @@ namespace RageCoop.Core
         Repaired = 1 << 15,
         /// <summary>Spawned by a script (mission, shop...), not ambient population.</summary>
         IsScripted = 1 << 16,
+        /// <summary>Fixed to another vehicle: a trailer, on a tow truck, loaded onto something.</summary>
+        IsAttached = 1 << 17,
+    }
+
+    /// <summary>What something is fixed to, and where. In the parent's own space, so it doesn't lag behind.</summary>
+    internal struct Attachment
+    {
+        public int ParentID;
+        public Vector3 Offset;
+        public Quaternion Rotation;
+
+        public void Write(NetOutgoingMessage m) { m.Write(ParentID); m.Write(Offset); m.Write(Rotation); }
+        public static Attachment Read(NetIncomingMessage m) =>
+            new Attachment { ParentID = m.ReadInt32(), Offset = m.ReadVector3(), Rotation = m.ReadQuaternion() };
     }
 
     internal enum PlayerConfigFlags : byte

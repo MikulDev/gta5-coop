@@ -21,7 +21,7 @@ namespace RageCoop.Client
         private const int MaxAttempts = 3;
 
         private static int _lastBreaks, _lastPieces, _lastSend;
-        private static byte[] _pieces = new byte[0];
+        private static byte[] _pieces = new byte[0], _doors = new byte[0], _interiors = new byte[0], _sets = new byte[0];
         private static readonly byte[] _stages = new byte[StoryWorld.Breakables.Length];
         private static bool _changed;
 
@@ -52,12 +52,24 @@ namespace RageCoop.Client
             {
                 _lastPieces = now;
                 var pieces = StoryWorld.Pack(StoryWorld.MapPieces.Select(IsActive).ToArray());
-                if (!pieces.SequenceEqual(_pieces)) { _pieces = pieces; _changed = true; }
+                Update(ref _pieces, pieces);
+                Update(ref _doors, Buildings.OpenDoors());
+                Update(ref _interiors, Buildings.Interiors());
+                Update(ref _sets, Buildings.Sets());
             }
             if (_pieces.Length == 0 || (!_changed && now - _lastSend < ResendInterval)) { return; }
             _changed = false;
             _lastSend = now;
-            Networking.SendSync(new Packets.WorldState { SenderID = Main.LocalPlayerID, MapPieces = _pieces, Stages = _stages }, ConnectionChannel.SyncEvents, NetDeliveryMethod.ReliableOrdered);
+            Networking.SendSync(new Packets.WorldState
+            {
+                SenderID = Main.LocalPlayerID, MapPieces = _pieces, Stages = _stages, OpenDoors = _doors, Interiors = _interiors, Sets = _sets
+            }, ConnectionChannel.SyncEvents, NetDeliveryMethod.ReliableOrdered);
+        }
+        private static void Update(ref byte[] old, byte[] now)
+        {
+            if (now.SequenceEqual(old)) { return; }
+            old = now;
+            _changed = true;
         }
         #endregion
 
@@ -69,13 +81,14 @@ namespace RageCoop.Client
             {
                 if (StoryWorld.IsActive(_leader.MapPieces, i) != StoryWorld.IsActive(p.MapPieces, i)) { _attempts.Remove(i); }
             }
+            if (_leader == null || !_leader.Sets.SequenceEqual(p.Sets)) { Buildings.TryAgain(); }
             _leader = p;
         }
 
         public static void Follow()
         {
             var now = Environment.TickCount;
-            if (_leader == null || now - _lastBreaks < BreakInterval || Game.IsCutsceneActive || StorySync.IsSwitching) { return; }
+            if (_leader == null || now - _lastBreaks < BreakInterval || !MapView.IsNormalPlay) { return; } // Not under a scene, e.g. while changing clothes
             _lastBreaks = now;
             var breaking = false;
             for (int i = 0; i < Math.Min(_stages.Length, _leader.Stages.Length); i++)
@@ -93,6 +106,7 @@ namespace RageCoop.Client
             // While something collapses, the game swaps the pieces around it itself
             if (breaking || now - _lastPieces < PieceInterval) { return; }
             _lastPieces = now;
+            Buildings.Follow(_leader);
             for (int i = 0; i < StoryWorld.MapPieces.Length; i++)
             {
                 var wanted = StoryWorld.IsActive(_leader.MapPieces, i);
@@ -109,6 +123,7 @@ namespace RageCoop.Client
         /// <summary>Back to our own story.</summary>
         public static void Reset()
         {
+            Buildings.Reset();
             foreach (var o in _original) { SetActive(StoryWorld.MapPieces[o.Key], o.Value); }
             foreach (var i in _broken)
             {
@@ -118,7 +133,7 @@ namespace RageCoop.Client
             _attempts.Clear();
             _broken.Clear();
             _leader = null;
-            _pieces = new byte[0];
+            _pieces = _doors = _interiors = _sets = new byte[0];
             Array.Clear(_stages, 0, _stages.Length);
         }
         #endregion

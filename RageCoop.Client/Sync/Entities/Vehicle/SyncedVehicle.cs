@@ -266,24 +266,36 @@ namespace RageCoop.Client
             LastUpdated = Main.Ticked;
         }
 
+        private int? _offSince;
         private void DisplayVehicle()
         {
+            var parent = IsAttached ? Attachments.FindParent(Attachment.ParentID) : null;
+            if (parent != null && parent != MainVehicle && !parent.IsAttachedTo(MainVehicle))
+            {
+                Hold(MainVehicle, parent, Attachment.Offset, SyncRules.ToGameAngles(Attachment.Rotation));
+                return;
+            }
+            LetGo(MainVehicle);
+
             _predictedPosition = Predict(Position);
             var current = MainVehicle.ReadPosition();
             var dist = current.DistanceTo(_predictedPosition);
-            var cali = dist * (_predictedPosition - current);
             var velocity = IsStale ? default(Vector3) : Velocity;
-            if (velocity.Length() < 0.1) { cali *= 10; }
-            if (dist > 10)
+            var speed = velocity.Length();
+            if (!SyncRules.IsOffTrack(dist, speed)) { _offSince = null; }
+            else if (_offSince == null) { _offSince = Environment.TickCount; }
+            if (SyncRules.ShouldSnap(dist, speed, _offSince == null ? 0 : Environment.TickCount - _offSince.Value))
             {
-                MainVehicle.Position = _predictedPosition;
+                _offSince = null;
+                // Without "NoOffset" the game puts it on the wheels, which is wrong for one lying on its side
+                MainVehicle.PositionNoOffset = _predictedPosition;
                 MainVehicle.Velocity = velocity;
                 MainVehicle.Quaternion = Quaternion;
                 return;
             }
             if (dist > 0.03)
             {
-                MainVehicle.Velocity = velocity + cali;
+                MainVehicle.Velocity = velocity + (_predictedPosition - current).Normalized * SyncRules.CorrectionSpeed(dist, speed);
             }
 
             Vector3 calirot;

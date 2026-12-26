@@ -145,6 +145,11 @@ namespace RageCoop.Client
                 if (exists) { Release(d); }
             }
 
+            foreach (var d in _doors.Values)
+            {
+                if (d.IsDoor == true && StorySync.OpensDoor(d.Rest)) { Buildings.OpenForUs(d.Prop, d.Rest); }
+            }
+
             var props = World.GetNearbyProps(Main.PlayerPosition, Range);
             if (_doorClass == 0) { LearnDoorClass(props); }
 

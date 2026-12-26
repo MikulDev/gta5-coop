@@ -19,6 +19,9 @@ namespace RageCoop.Core
         /// <summary>This close to the leader's mission, the police treat a helper like the leader.</summary>
         public const float SharedPoliceRange = 300;
 
+        /// <summary>Doors this close to the leader open for helpers, even if the mission locked them behind the leader.</summary>
+        public const float LeaderDoorRange = 40;
+
         /// <summary>What a mission trigger's type says about how it starts.</summary>
         public const int TriggerAtLocation = 0, TriggerOnSwitch = 1, TriggerNever = 2;
 
@@ -61,6 +64,15 @@ namespace RageCoop.Core
         {
             return leader > leaderBefore ? leader : System.Math.Min(mine, leader);
         }
+
+        /// <summary>The game's door states 1, 2 and 4 are different ways of being locked.</summary>
+        public static bool IsLocked(int doorState) => doorState == 1 || doorState == 2 || doorState == 4;
+
+        /// <summary>
+        /// Whether a dead copy of somebody else's character counts as a kill. The copy may also have fallen, drowned
+        /// or been hit by a car that is only in the way here, which must not fail the other player's mission.
+        /// </summary>
+        public static bool CountsAsKill(bool ally, bool killedByUs) => killedByUs && !ally;
 
         public static bool SameMarkers(IList<StoryMarker> a, IList<StoryMarker> b)
         {

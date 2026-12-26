@@ -31,6 +31,8 @@ namespace RageCoop.Core
             public float SteeringAngle { get; set; }
             public float DeluxoWingRatio { get; set; } = -1;
 
+            public Attachment Attachment { get; set; }
+
             #region FULL-SYNC
             public int ModelHash { get; set; }
 
@@ -74,6 +76,7 @@ namespace RageCoop.Core
                 m.Write(ThrottlePower);
                 m.Write(BrakePower);
                 m.Write(SteeringAngle);
+                if (Flags.HasVehFlag(VehicleDataFlags.IsAttached)) { Attachment.Write(m); }
 
                 if (Flags.HasVehFlag(VehicleDataFlags.IsDeluxoHovering))
                 {
@@ -161,6 +164,7 @@ namespace RageCoop.Core
                 ThrottlePower = m.ReadFloat();
                 BrakePower = m.ReadFloat();
                 SteeringAngle = m.ReadFloat();
+                if (Flags.HasVehFlag(VehicleDataFlags.IsAttached)) { Attachment = Attachment.Read(m); }
 
 
                 if (Flags.HasVehFlag(VehicleDataFlags.IsDeluxoHovering))

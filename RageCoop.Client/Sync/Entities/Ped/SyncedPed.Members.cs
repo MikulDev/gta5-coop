@@ -61,6 +61,17 @@ namespace RageCoop.Client
         internal bool IsInCoverFacingLeft => Flags.HasPedFlag(PedDataFlags.IsInCoverFacingLeft);
         internal bool IsBlindFiring => Flags.HasPedFlag(PedDataFlags.IsBlindFiring);
         internal bool IsInStealthMode => Flags.HasPedFlag(PedDataFlags.IsInStealthMode);
+        internal bool IsAlly => Flags.HasPedFlag(PedDataFlags.IsAlly);
+        internal bool IsHidden => Flags.HasPedFlag(PedDataFlags.IsHidden);
+        internal bool IsSharingSeat => Flags.HasPedFlag(PedDataFlags.IsSharingSeat);
+        internal bool IsAttached => Flags.HasPedFlag(PedDataFlags.IsAttached);
+        internal Attachment Attachment { get; set; }
+        /// <summary>Somebody we own who fights for us, see <see cref="Allies"/>.</summary>
+        internal bool OnOurSide;
+        /// <summary>Nobody to pull out of a car.</summary>
+        internal bool IsFriend => IsPlayer || (IsLocal ? OnOurSide : IsAlly);
+        /// <summary>Whether the puppet is protected as an ally. Null: not set yet.</summary>
+        private bool? _shownAlly;
         internal Prop ParachuteProp { get; set; } = null;
         internal uint CurrentWeaponHash { get; set; }
         private Dictionary<uint, bool> _lastWeaponComponents = null;

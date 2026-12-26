@@ -16,7 +16,7 @@ using System.Resources;
 
 
 // Version informationr(
-[assembly: AssemblyVersion("1.5.16.0")]
-[assembly: AssemblyFileVersion("1.5.16.0")]
+[assembly: AssemblyVersion("1.5.17.0")]
+[assembly: AssemblyFileVersion("1.5.17.0")]
 [assembly: NeutralResourcesLanguageAttribute( "en-US" )]
 

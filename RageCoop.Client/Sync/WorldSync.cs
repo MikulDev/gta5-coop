@@ -84,6 +84,15 @@ namespace RageCoop.Client
             return SyncRules.Outranks(e.OwnerID, e.Owner?.IsHost == true, Me.ID, Me.IsHost);
         }
 
+        /// <summary>Whether another player is at the wheel in their own game.</summary>
+        public static bool IsDrivenByOther(int vehicleID)
+        {
+            lock (EntityPool.PedsLock)
+            {
+                return EntityPool.PedsByID.Values.Any(x => x.IsPlayer && !x.IsLocal && x.Speed == 4 && x.VehicleID == vehicleID && x.Seat == VehicleSeat.Driver);
+            }
+        }
+
         #region AMBIENT ENTITIES
 
         /// <summary>
@@ -97,6 +106,8 @@ namespace RageCoop.Client
                 foreach (var p in EntityPool.PedsByID.Values.ToArray())
                 {
                     if (!p.IsLocal || p.IsPlayer || p.Scripted || p.MainPed?.Exists() != true) { continue; }
+                    // Missions also pick up people and cars that were there already. From then on they belong to it.
+                    if (!p.Held && p.MainPed.PopulationType == EntityPopulationType.Mission) { p.Scripted = true; continue; }
                     var pos = p.MainPed.ReadPosition();
                     var target = Nearest(pos, out var dist);
                     if (!p.MainPed.IsDead && !p.MainPed.IsInVehicle() && p.MainPed.VehicleTryingToEnter == null
@@ -113,6 +124,7 @@ namespace RageCoop.Client
                 foreach (var v in EntityPool.VehiclesByID.Values.ToArray())
                 {
                     if (!v.IsLocal || v.Scripted || v.MainVehicle?.Exists() != true) { continue; }
+                    if (!v.Held && v.MainVehicle.PopulationType == EntityPopulationType.Mission) { v.Scripted = true; continue; }
                     if (v.MainVehicle == Main.P.CurrentVehicle || v.MainVehicle == Game.Player.LastVehicle) { continue; }
                     var pos = v.MainVehicle.ReadPosition();
                     var target = Nearest(pos, out var dist);
@@ -186,7 +198,7 @@ namespace RageCoop.Client
             if (!e.Adopted) { e.Held = true; }
             e.Adopted = false;
             e.SendFullNextFrame = true;
-            if (e is SyncedVehicle v) { v.SetProtected(false); v.LastEngineHealth = v.MainVehicle.EngineHealth; }
+            if (e is SyncedVehicle v) { v.LetGo(v.MainVehicle); v.SetProtected(false); v.LastEngineHealth = v.MainVehicle.EngineHealth; }
             else if (e is SyncedPed p) { p.ReleasePuppet(); }
         }
 
@@ -293,6 +305,9 @@ namespace RageCoop.Client
             }
             remote.MainPed = ped;
             remote.Adopted = true;
+            // Our script may still hold its own one back for a scene the other game is past already
+            ped.IsPositionFrozen = false;
+            ped.IsCollisionEnabled = true;
             remote.ConfigurePuppet(keepRelationship: true);
             EntityPool.Add(remote);
             Main.Logger.Debug($"Merged ped {local.ID} into {remote.ID}");
@@ -323,12 +338,7 @@ namespace RageCoop.Client
 
         private static bool RemoteWins(SyncedVehicle remote, SyncedVehicle local)
         {
-            bool remoteDriven;
-            lock (EntityPool.PedsLock)
-            {
-                remoteDriven = EntityPool.PedsByID.Values.Any(x => x.IsPlayer && !x.IsLocal && x.Speed == 4
-                    && x.VehicleID == remote.ID && x.Seat == VehicleSeat.Driver);
-            }
+            var remoteDriven = WorldSync.IsDrivenByOther(remote.ID);
             var localDriven = local.MainVehicle.Driver == Main.P;
             return SyncRules.RemoteWins(remoteDriven, localDriven, WorldSync.OwnerOutranksMe(remote));
         }
@@ -351,6 +361,9 @@ namespace RageCoop.Client
                 old.Delete();
             }
             remote.MainVehicle = veh;
+            veh.IsPositionFrozen = false;
+            veh.IsCollisionEnabled = true;
+            veh.IsVisible = true;
             remote.ForgetProtection();
             remote.Adopted = true;
             remote.SetUpFixedData();

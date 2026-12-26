@@ -86,8 +86,11 @@ namespace RageCoop.Client
 
         private static void HandlePedKilled(Packets.PedKilled p)
         {
+            var victim = EntityPool.GetPedByID(p.VictimID);
+            // Losing them fails the mission, and friendly fire is off
+            if (victim?.IsLocal == true && victim.OnOurSide) { CrashTrail.Note($"Ally {p.VictimID} reported dead by another player, ignored"); return; }
             CrashTrail.Note($"Ped {p.VictimID} was killed by another player");
-            EntityPool.GetPedByID(p.VictimID)?.MainPed?.Kill();
+            victim?.MainPed?.Kill();
         }
         private static void HandleOwnerChanged(Packets.OwnerChanged p)
         {

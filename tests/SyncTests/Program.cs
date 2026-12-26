@@ -88,6 +88,26 @@ namespace SyncTests
             var ok = new VehicleDamageModel(); var broken = new VehicleDamageModel { BrokenDoors = 1 };
             Check(SyncRules.WasRepaired(broken, D(0), ok, D(0)) && SyncRules.WasRepaired(ok, D(50), ok, D(0)), "repairs are noticed");
             Check(!SyncRules.WasRepaired(ok, D(0), broken, D(50)) && !SyncRules.WasRepaired(broken, D(50), broken, D(48)), "new damage or noise isn't a repair");
+            Check(SyncRules.IsOverdone(D(200), D(20)) && !SyncRules.IsOverdone(D(40), D(20)) && !SyncRules.IsOverdone(D(20), D(200)), "only far too many dents are undone");
+            // A car that is off, corrected 30 times per second
+            bool gentle = true, arrives = true;
+            foreach (var speed in new[] { 0f, 10f, 40f })
+            {
+                float off = 9;
+                for (int i = 0; i < 90; i++) { var c = SyncRules.CorrectionSpeed(off, speed); gentle &= c <= 16.1f && c / 30 <= off; off -= c / 30; }
+                arrives &= off < 0.5f;
+            }
+            Check(gentle && arrives, "cars return to their place without overshooting or being shot away");
+            Check(SyncRules.ShouldSnap(11, 0, 0) && SyncRules.ShouldSnap(3, 0, 900) && !SyncRules.ShouldSnap(3, 0, 100) && !SyncRules.ShouldSnap(1, 0, 5000) && !SyncRules.ShouldSnap(5, 40, 5000), "a car that's stuck is put in place, a slightly late one isn't");
+            Quaternion Yaw(double deg) => new Quaternion(0, 0, (float)Math.Sin(deg * Math.PI / 360), (float)Math.Cos(deg * Math.PI / 360));
+            var pitched = new Quaternion((float)Math.Sin(Math.PI / 12), 0, 0, (float)Math.Cos(Math.PI / 12));
+            Vector3 A(Quaternion q) => SyncRules.ToGameAngles(q);
+            Check(Math.Abs(A(Yaw(90)).Z - 90) < 0.1 && Math.Abs(A(Yaw(-30)).Z + 30) < 0.1 && Math.Abs(A(pitched).X - 30) < 0.1, "rotation to angles");
+            Check(Math.Abs(A(SyncRules.RelativeRotation(Yaw(50), Yaw(80))).Z - 30) < 0.1 && Math.Abs(A(SyncRules.RelativeRotation(pitched, pitched)).X) < 0.1, "rotation relative to a vehicle");
+            Check(SyncRules.RideSpot(new Vector3(0.4f, -1, 0.2f), 0.7f, false, true).Z >= 0.7f && SyncRules.RideSpot(new Vector3(0.4f, -1, 0.2f), 0.7f, false, false).Z == 0.2f, "standing is through the roof, sitting in the seat");
+            Check(StoryRules.CountsAsKill(false, true) && !StoryRules.CountsAsKill(true, true) && !StoryRules.CountsAsKill(false, false), "only our own kills count, never allies");
+            Check(StoryRules.IsLocked(1) && StoryRules.IsLocked(4) && !StoryRules.IsLocked(0), "door states");
+            Check(StoryBuildings.Doors.Distinct().Count() == StoryBuildings.Doors.Length && StoryBuildings.Doors.Length <= 255 * 8 && StoryBuildings.Interiors.Length <= 255 && StoryBuildings.Furnished.Sum(x => x.Sets.Length) <= 255, "building lists have no duplicates and fit");
             Check(SyncRules.DensityFor(0, 20) == 1 && SyncRules.DensityFor(20, 20) == 0 && SyncRules.DensityFor(500, -1) == 1 && SyncRules.DensityFor(0, 0) == 0, "density limits");
         }
 
@@ -118,6 +138,13 @@ namespace SyncTests
             var peer = new NetPeer(new NetPeerConfiguration("t"));
             var p = RoundTrip(Ped(1, 2, new Vector3(1, 2, 3), true), peer);
             Check(p.Flags == (PedDataFlags.IsFullSync | PedDataFlags.IsScripted) && p.Position.Z == 3 && p.ModelHash == 77, "ped, incl. new flag");
+            var at = new Attachment { ParentID = 44, Offset = new Vector3(1, 2, 3), Rotation = new Quaternion(0, 0, 0, 1) };
+            var held = Ped(1, 2, default); held.Flags |= PedDataFlags.IsAttached | PedDataFlags.IsAlly | PedDataFlags.IsSharingSeat; held.Attachment = at;
+            held = RoundTrip(held, peer);
+            var loaded = Veh(1, 2, default); loaded.Flags |= VehicleDataFlags.IsAttached; loaded.Attachment = at;
+            loaded = RoundTrip(loaded, peer);
+            Check(held.Attachment.ParentID == 44 && held.Attachment.Offset.Z == 3 && held.Flags.HasPedFlag(PedDataFlags.IsAlly) && held.ModelHash == 77
+                && loaded.Attachment.ParentID == 44 && loaded.Attachment.Rotation.W == 1 && loaded.LicensePlate == "TEST", "people and vehicles fixed to something");
             var v = RoundTrip(Veh(1, 2, new Vector3(1, 2, 3)), peer);
             Check(v.Flags.HasVehFlag(VehicleDataFlags.IsScripted) && v.Flags.HasVehFlag(VehicleDataFlags.Repaired) && v.LicensePlate == "TEST" && v.Mods[1] == 2, "vehicle, incl. new flag");
             var d = RoundTrip(new Packets.DoorSync { SenderID = 5, ModelHash = -6, Rest = new Vector3(1, 2, 3), Position = new Vector3(7, 8, 9), Rotation = new Quaternion(0.1f, 0.2f, 0.3f, 0.4f) }, peer);
@@ -133,7 +160,8 @@ namespace SyncTests
             Check(st.SenderID == 9 && st.InMission && !st.Switching && st.Character == -7 && st.Markers.Count == Packets.StoryState.MaxMarkers && st.Markers[3].Color == 3 && !st.Markers[3].IsPoint && st.Markers[4].IsPoint
                 && st.Wanted == 4 && st.Markers[3].Sprite == 303 && st.Markers[3].EntityID == -3 && !st.Markers[3].Route && st.Markers[5].Route, "story state, markers capped");
             var active = StoryWorld.MapPieces.Select((x, i) => i % 3 == 0).ToArray();
-            var ws = RoundTrip(new Packets.WorldState { SenderID = 9, MapPieces = StoryWorld.Pack(active), Stages = new byte[] { 1, 5 } }, peer);
+            var ws = RoundTrip(new Packets.WorldState { SenderID = 9, MapPieces = StoryWorld.Pack(active), Stages = new byte[] { 1, 5 }, OpenDoors = new byte[] { 7 }, Interiors = new byte[] { 1, 3 }, Sets = new byte[] { 2, 1, 0 } }, peer);
+            Check(ws.OpenDoors[0] == 7 && ws.Interiors[1] == 3 && ws.Sets.SequenceEqual(new byte[] { 2, 1, 0 }), "doors and rooms");
             Check(ws.SenderID == 9 && ws.Stages.SequenceEqual(new byte[] { 1, 5 }) && active.Select((x, i) => StoryWorld.IsActive(ws.MapPieces, i) == x).All(x => x), "world state");
             var ac = RoundTrip(new Packets.StoryAction { SenderID = 1, TargetID = 2, Action = StoryActionType.WantsSwitch, Position = new Vector3(4, 5, 6) }, peer);
             Check(ac.SenderID == 1 && ac.TargetID == 2 && ac.Action == StoryActionType.WantsSwitch && ac.Position.Z == 6, "story action");

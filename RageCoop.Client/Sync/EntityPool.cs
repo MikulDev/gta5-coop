@@ -44,6 +44,7 @@ namespace RageCoop.Client
         #endregion
         public static void Cleanup(bool keepPlayer = true, bool keepMine = true)
         {
+            Riding.Stop();
             // Let the game clean up traffic again that we kept for the others
             foreach (var p in PedsByID.Values.Where(x => x.IsLocal && x.Held && x.MainPed?.Exists() == true)) { p.Held = false; p.MainPed.MarkAsNoLongerNeeded(); }
             foreach (var v in VehiclesByID.Values.Where(x => x.IsLocal && x.Held && x.MainVehicle?.Exists() == true)) { v.Held = false; v.MainVehicle.MarkAsNoLongerNeeded(); }
@@ -235,6 +236,7 @@ namespace RageCoop.Client
                 var veh = v.MainVehicle;
                 if (veh != null)
                 {
+                    if (Riding.IsOn(veh)) { Riding.Stop(); }
                     if (VehiclesByHandle.ContainsKey(veh.Handle))
                     {
                         VehiclesByHandle.Remove(veh.Handle);

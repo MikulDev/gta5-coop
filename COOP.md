@@ -35,15 +35,26 @@ The first player to enter a vehicle drives. When another player is at the wheel,
 takes the first free passenger seat, starting at the front. This can be turned off in the F9 menu.
 On a keyboard, `G` takes the nearest seat.
 
+- **No free seat?** The same button makes you share one, e.g. with a mission character. While sharing, aim to stand up and
+  use any weapon. Press the button again to get off.
+- **Any weapon as a passenger:** press the horn button (`E` / L3) to stand up in the vehicle. Now everything works as on
+  foot, including rifles and launchers. Press E / D-pad right to sit down again, or the enter button to get off.
+  You stick out of the roof; that's intended. In the leader's case, some missions may ask them to get back in the vehicle meanwhile.
+  This can be turned off in the F9 menu.
+
 ## Playing the story together
 
 The first player to connect leads: it's their story, and progress goes into their save.
 
 - **Missions** only start in the leader's game, including those of strangers. The others' own missions are turned off while connected.
 - **Characters:** everybody becomes the leader's character. After the leader switches, press E / D-pad right to join them.
+- **Teleport to the leader:** in the F9 menu, at any time. If the leader is in a vehicle, you get in.
 - **The map** shows everybody the leader's objectives, targets and navigation route.
 - **The world** follows the leader's: what collapses or burns down in a mission does so for everybody. The others' own
   world comes back when they disconnect.
+- **Buildings:** doors are open and rooms exist and look the way they do for the leader, whatever the others' own progress.
+  No special save is needed. During missions, helpers can also open locked doors close to the leader.
+- **Allies** in missions can only be hurt in the leader's game, not by something that went wrong on a helper's screen.
 - **Police:** near the leader's mission, helpers never have more stars than the leader, and get the same when the leader does.
 - **Friendly fire** between players and allies is off during missions.
 - **Objectives:** when a helper walks into a "go here" objective, it is
@@ -55,6 +66,8 @@ The first player to connect leads: it's their story, and progress goes into thei
 Blocking missions relies on game version 1.0.3889.0. On any other version it stays off and says so.
 
 ## When something goes wrong
+
+If the world around you disappears, use "Repair map view" in the F9 settings. The mod also tries that by itself, and logs what it found.
 
 Look in `scripts/RageCoop/Data` in the game folder. `RageCoop.Client.log` is the current log, and `RageCoop.Client.1.log` to
 `.5.log` are the ones before. After a crash, start the game again: `LastMoments-<date>.txt` then lists what the mod did last.

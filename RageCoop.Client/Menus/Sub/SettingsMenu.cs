@@ -23,7 +23,9 @@ namespace RageCoop.Client.Menus
         private static readonly NativeItem _menuKey = new NativeItem("Menu Key", "The key to open menu", Main.Settings.MenuKey.ToString());
         private static readonly NativeItem _passengerKey = new NativeItem("Passenger Key", "The key to enter a vehicle as passenger", Main.Settings.PassengerKey.ToString());
         private static readonly NativeCheckboxItem _rideAlong = new NativeCheckboxItem("Ride along with friends", "When another player is at the wheel, the button to enter a vehicle picks a passenger seat", Main.Settings.RideAlongWithFriends);
+        private static readonly NativeCheckboxItem _standUp = new NativeCheckboxItem("Stand up in vehicles", "As a passenger, the horn button makes you stand up in the vehicle, where you can use any weapon", Main.Settings.StandUpInVehicles);
         private static readonly NativeCheckboxItem _helpers = new NativeCheckboxItem("Helpers complete objectives", "In your missions, other players can complete simple objectives for you. Your character is moved there for a moment", Main.Settings.HelpersCompleteObjectives);
+        private static readonly NativeItem _repairView = new NativeItem("Repair map view", "Use this when parts of the world are missing around you");
         private static readonly NativeItem _vehicleSoftLimit = new NativeItem("Vehicle limit (soft)", "The game won't spawn more NPC traffic if the limit is exceeded. \n-1 for unlimited (not recommended).", Main.Settings.WorldVehicleSoftLimit.ToString());
         private static readonly NativeItem _pedSoftLimit = new NativeItem("Ped limit (soft)", "The game won't spawn more NPCs if the limit is exceeded. \n-1 for unlimited (not recommended).", Main.Settings.WorldPedSoftLimit.ToString());
 
@@ -43,6 +45,12 @@ namespace RageCoop.Client.Menus
             _rideAlong.CheckboxChanged += (s, e) =>
             {
                 Main.Settings.RideAlongWithFriends = _rideAlong.Checked;
+                Util.SaveSettings();
+            };
+            _repairView.Activated += (s, e) => MapView.Repair("menu");
+            _standUp.CheckboxChanged += (s, e) =>
+            {
+                Main.Settings.StandUpInVehicles = _standUp.Checked;
                 Util.SaveSettings();
             };
             _helpers.CheckboxChanged += (s, e) =>
@@ -68,11 +76,13 @@ namespace RageCoop.Client.Menus
             Menu.Add(_menuKey);
             Menu.Add(_passengerKey);
             Menu.Add(_rideAlong);
+            Menu.Add(_standUp);
             Menu.Add(_helpers);
             Menu.Add(_vehicleSoftLimit);
             Menu.Add(_pedSoftLimit);
             Menu.Add(_showBlip);
             Menu.Add(_showNametag);
+            Menu.Add(_repairView);
         }
 
         private static void DisableVoiceCheckboxChanged(object sender, EventArgs e)

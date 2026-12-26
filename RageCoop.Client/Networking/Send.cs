@@ -45,6 +45,16 @@ namespace RageCoop.Client
             p.Speed = ped.GetPedSpeed();
             p.Flags = ped.GetPedFlags();
             if (sp.Scripted) { p.Flags |= PedDataFlags.IsScripted; }
+            if (sp.OnOurSide) { p.Flags |= PedDataFlags.IsAlly; }
+            // In cutscenes the real ones are hidden, but only for whoever watches it
+            if (!sp.IsPlayer && !ped.IsVisible && !Game.IsCutsceneActive) { p.Flags |= PedDataFlags.IsHidden; }
+            if (sp.IsPlayer && Riding.Sitting) { p.Flags |= PedDataFlags.IsSharingSeat; }
+            // People in seats count as attached too, but have their own way
+            if (p.Speed < 4 && !p.Flags.HasPedFlag(PedDataFlags.IsRagdoll) && Attachments.TryRead(ped, out var attachment))
+            {
+                p.Flags |= PedDataFlags.IsAttached;
+                p.Attachment = attachment;
+            }
             p.Heading = ped.Heading;
             if (p.Flags.HasPedFlag(PedDataFlags.IsAiming))
             {
@@ -73,7 +83,8 @@ namespace RageCoop.Client
                     {
                         p.Seat = ped.SeatIndex;
                     }
-                    if (!veh.IsLocal && p.Speed == 4 && p.Seat == VehicleSeat.Driver)
+                    // An NPC and another player in the same seat would take it from each other all the time
+                    if (!veh.IsLocal && p.Speed == 4 && p.Seat == VehicleSeat.Driver && (sp.IsPlayer || !WorldSync.IsDrivenByOther(veh.ID)))
                     {
                         WorldSync.BecomeLocal(veh);
                         SyncEvents.TriggerChangeOwner(veh.ID, Main.LocalPlayerID);
@@ -132,6 +143,11 @@ namespace RageCoop.Client
             packet.OwnerID = v.OwnerID;
             packet.Flags = v.GetVehicleFlags();
             if (v.Scripted) { packet.Flags |= VehicleDataFlags.IsScripted; }
+            if (Attachments.TryRead(veh, out var attachment))
+            {
+                packet.Flags |= VehicleDataFlags.IsAttached;
+                packet.Attachment = attachment;
+            }
             packet.SteeringAngle = veh.SteeringAngle;
             packet.Position = veh.ReadPosition();
             packet.Velocity = veh.Velocity;

@@ -326,6 +326,7 @@ namespace RageCoop.Client
             c.Velocity = packet.Velocity;
             c.Speed = packet.Speed;
             c.Flags = packet.Flags;
+            if (c.IsAttached) { c.Attachment = packet.Attachment; }
             c.Scripted = packet.Flags.HasPedFlag(PedDataFlags.IsScripted);
             c.Heading = packet.Heading;
             c.Position = packet.Position;
@@ -379,6 +380,7 @@ namespace RageCoop.Client
             v.ID = packet.ID;
             v.OwnerID = packet.OwnerID;
             v.Flags = packet.Flags;
+            if (v.IsAttached) { v.Attachment = packet.Attachment; }
             v.Scripted = packet.Flags.HasVehFlag(VehicleDataFlags.IsScripted);
             v.Position = packet.Position;
             v.Quaternion = packet.Quaternion;

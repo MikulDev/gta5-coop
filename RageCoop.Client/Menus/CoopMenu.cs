@@ -33,6 +33,7 @@ namespace RageCoop.Client.Menus
 
         public static readonly NativeItem ServerIpItem = new NativeItem("Server IP") { AltTitle = Main.Settings.LastServerAddress };
         internal static readonly NativeItem _serverConnectItem = new NativeItem("Connect");
+        private static readonly NativeItem _joinLeader = new NativeItem("Teleport to the leader", "Go to the player whose story it is. If they are in a vehicle, you get in");
         private static readonly NativeItem _aboutItem = new NativeItem("About", "~y~SOURCE~s~~n~" +
             "https://github.com/RAGECOOP~n~" +
             "~y~VERSION~s~~n~" +
@@ -57,12 +58,14 @@ namespace RageCoop.Client.Menus
             _serverConnectItem.Activated += (sender, item) => { Networking.ToggleConnection(Main.Settings.LastServerAddress); };
 
 
+            _joinLeader.Activated += (sender, item) => { Menu.Visible = false; StorySync.JoinLeader(); };
             Menu.AddSubMenu(ServersMenu.Menu);
 
             Menu.Add(_usernameItem);
             Menu.Add(_passwordItem);
             Menu.Add(ServerIpItem);
             Menu.Add(_serverConnectItem);
+            Menu.Add(_joinLeader);
 
             Menu.AddSubMenu(SettingsMenu.Menu);
             Menu.AddSubMenu(DevToolMenu.Menu);

@@ -36,6 +36,10 @@ namespace RageCoop.Client
 
         public static bool Leading => _leader?.ID == Main.LocalPlayerID;
 
+        /// <summary>Helpers get through doors next to the leader, whatever the mission did to them.</summary>
+        public static bool OpensDoor(Vector3 door) => !Leading && _leader != null && _state?.InMission == true
+            && LeaderPosition.DistanceTo(door) < StoryRules.LeaderDoorRange && door.DistanceTo(Main.PlayerPosition) < 10;
+
         #region LIFECYCLE
         public static void Reset()
         {
@@ -75,6 +79,7 @@ namespace RageCoop.Client
                 if (!Leading) { SaveBackup.Create(); }
             }
             Allies.Tick();
+            MapView.Tick();
             if (Leading) { Lead(); }
             else { Follow(); }
         }
@@ -205,7 +210,7 @@ namespace RageCoop.Client
             if (!Game.IsControlJustPressed(Control.Context)) { return; }
             _joinOfferUntil = 0;
             _lastAct = now;
-            Teleport.To(target);
+            JoinLeader();
         }
 
         private static void HelpWithObjectives(int now)
@@ -229,6 +234,21 @@ namespace RageCoop.Client
             }
             _lastAct = now;
             Send(StoryActionType.CompleteObjective, _leader.ID, _state.Markers[i].Position);
+        }
+
+        /// <summary>From the menu: go to the leader, wherever they are.</summary>
+        public static void JoinLeader()
+        {
+            var ped = !Networking.IsOnServer || _leader == null || Leading ? null : EntityPool.GetPedByID(_leader.ID);
+            var problem = !Networking.IsOnServer || _leader == null ? "You aren't connected."
+                : Leading ? "You are the leader. The others can teleport to you."
+                : ped == null || ped.LastFullSynced == 0 || _state?.Switching == true ? $"{_leader.Username} can't be reached right now. Try again in a moment."
+                : ped.IsInParachuteFreeFall || ped.IsParachuteOpen ? $"{_leader.Username} is in the air. Wait until they have landed."
+                : Main.P.IsDead || !Game.Player.CanControlCharacter || Game.IsCutsceneActive || IsSwitching || Screen.IsFadedOut ? "You can't teleport right now."
+                : null;
+            if (problem != null) { Notification.PostTicker("~y~" + problem, false); return; }
+            _joinOfferUntil = 0;
+            Teleport.To(ped);
         }
 
         private static bool CanAct => !Main.MainChat.Focused && !Menus.CoopMenu.MenuPool.AreAnyVisible && !Main.P.IsDead && Game.Player.CanControlCharacter;

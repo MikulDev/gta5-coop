@@ -1,4 +1,5 @@
 using GTA;
+using GTA.Native;
 using RageCoop.Core;
 using System.Linq;
 
@@ -18,10 +19,16 @@ namespace RageCoop.Client
 
         private static int? _pressed;
         private static bool _wasEntering;
+        /// <summary>On the way to a vehicle without a free seat.</summary>
+        private static Vehicle _boarding;
+        private static int _boardingSince;
+        private const int BoardMs = 5000;
+        private const float BoardRange = 1.5f;
 
         public static void Tick()
         {
             var ped = Main.P;
+            if (_boarding != null) { KeepBoarding(ped); return; }
             var target = ped.VehicleTryingToEnter;
             var wasEntering = _wasEntering;
             _wasEntering = target != null;
@@ -46,7 +53,7 @@ namespace RageCoop.Client
             var waited = System.Environment.TickCount - _pressed.Value;
             if (waited > GiveUpMs) { _pressed = null; return; }
             if (waited < ChooseOurselvesMs || !Game.Player.CanControlCharacter) { return; }
-            target = World.GetNearbyVehicles(ped, ChooseOurselvesRange).Where(PlayerDrives)
+            target = World.GetNearbyVehicles(ped, ChooseOurselvesRange).Where(FriendDrives)
                 .OrderBy(x => x.Position.DistanceTo(ped.Position)).FirstOrDefault();
             if (target == null) { return; }
             _pressed = null;
@@ -55,23 +62,49 @@ namespace RageCoop.Client
 
         private static void Choose(Ped ped, Vehicle target)
         {
-            var free = SyncRules.NoSeat;
-            for (int i = 0; i < target.PassengerCapacity; i++)
-            {
-                if (target.IsSeatFree((VehicleSeat)i)) { free = i; break; }
-            }
-            var seat = SyncRules.ChooseSeat(PlayerDrives(target), free);
+            var seat = SyncRules.ChooseSeat(FriendDrives(target), Riding.FreeSeat(target));
             if (seat == null) { return; }
-            if (seat == SyncRules.NoSeat) { ped.Task.ClearAll(); return; }
+            if (seat == SyncRules.NoSeat) { Board(ped, target); return; }
             ped.Task.EnterVehicle(target, (VehicleSeat)seat.Value, -1, 2f, EnterVehicleFlags.None);
             _wasEntering = true;
         }
 
-        /// <summary>Another player sits at the wheel or is about to.</summary>
-        private static bool PlayerDrives(Vehicle v)
+        /// <summary>All seats are taken: walk up to it and share one.</summary>
+        public static void Board(Ped ped, Vehicle v)
+        {
+            _boarding = v;
+            _boardingSince = System.Environment.TickCount;
+            ped.Task.ClearAll();
+            const float run = 2;
+            Function.Call(Hash.TASK_GO_TO_ENTITY, ped.Handle, v.Handle, BoardMs, 0.5f, run, 1073741824f, 0);
+        }
+
+        private static void KeepBoarding(Ped ped)
+        {
+            var v = _boarding;
+            var gaveUp = !v.Exists() || v.IsDead || ped.IsDead || ped.IsInVehicle() || ped.IsRagdoll || Game.IsCutsceneActive
+                || System.Environment.TickCount - _boardingSince > BoardMs || Game.IsControlJustPressed(Control.Enter) || Game.IsControlJustPressed(Control.Jump);
+            if (!gaveUp && Distance(ped, v) > BoardRange) { return; }
+            _boarding = null;
+            if (gaveUp) { if (!ped.IsInVehicle()) { ped.Task.ClearAll(); } return; }
+            Riding.Share(v);
+        }
+
+        /// <summary>From the outside of the vehicle, not its middle.</summary>
+        private static float Distance(Ped ped, Vehicle v)
+        {
+            var at = v.GetPositionOffset(ped.Position);
+            var (min, max) = v.Model.Dimensions;
+            var x = System.Math.Max(0, System.Math.Max(min.X - at.X, at.X - max.X));
+            var y = System.Math.Max(0, System.Math.Max(min.Y - at.Y, at.Y - max.Y));
+            return (float)System.Math.Sqrt(x * x + y * y);
+        }
+
+        /// <summary>Another player or a mission character on our side sits at the wheel or is about to.</summary>
+        public static bool FriendDrives(Vehicle v)
         {
             var driver = v.Driver;
-            if (driver != null && driver != Main.P && !driver.IsDead && EntityPool.GetPedByHandle(driver.Handle)?.IsPlayer == true) { return true; }
+            if (driver != null && driver != Main.P && !driver.IsDead && EntityPool.GetPedByHandle(driver.Handle)?.IsFriend == true) { return true; }
             var id = EntityPool.GetVehicleByHandle(v.Handle)?.ID;
             if (id == null) { return false; }
             foreach (var o in WorldSync.Others)
